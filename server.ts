@@ -52,12 +52,14 @@ const checklistTaskSchema = {
     },
     legalRef: {
       type: Type.STRING,
-      description: 'Opcjonalna podstawa prawna lub formularz (np. art. 229 KP, ZUS ZUA, art. 29 § 3 KP, art. 28 RODO).',
+      description:
+        'Opcjonalna podstawa prawna lub formularz (np. art. 229 KP, ZUS ZUA, art. 29 § 3 KP, art. 29 RODO dla upoważnienia przy UoP/zleceniu, art. 28 RODO wyłącznie dla umowy powierzenia DPA przy B2B).',
     },
     subItems: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
-      description: 'Opcjonalna numerowana podlista elementów (np. składniki teczki osobowej, miejsca pracy lub narzędzi pracy).',
+      description:
+        'Opcjonalna podlista elementów jako czyste nazwy BEZ numerów na początku (bez "1.", "2." itd.) ani myślników — interfejs numeruje listę automatycznie.',
     },
   },
   required: ['id', 'title', 'description', 'owner', 'dueDate'],
@@ -174,6 +176,19 @@ function buildPrompt(brief: OnboardingBrief): string {
   if (brief.conditions.gdprAccess) activeConditions.push('Dostęp do danych osobowych (RODO)');
   if (brief.conditions.companyCreditCard) activeConditions.push('Służbowa karta kredytowa');
 
+  const toolsSubItems: string[] = [
+    'Telefon komórkowy z kartą SIM',
+    'Ładowarka do telefonu komórkowego',
+    ...(brief.conditions.companyCar
+      ? ['Samochodowa ładowarka do telefonu komórkowego', 'Karta paliwowa']
+      : []),
+    ...(brief.workMode !== '100% Zdalny' || brief.conditions.companyCar ? ['Karta parkingowa'] : []),
+    'Karty taksówkowe (jeśli przysługują na stanowisku)',
+    ...(brief.workMode !== '100% Zdalny' ? ['Karta wejściowa', 'Klucz do pokoju'] : []),
+    'Laptop z zasilaczem',
+    'Wizytówki',
+  ];
+
   return `Przygotuj kompletny, precyzyjny pakiet onboardingowy po polsku oparty ściśle na firmowej "New Hire Check List" (3 etapy: Przed zatrudnieniem, Pierwszy dzień pracy, Pozostałe) dla nowej osoby w organizacji.
 
 DANE BRIEFU (bez danych wrażliwych RODO):
@@ -229,12 +244,12 @@ Etap 1 "Przed zatrudnieniem":
 12. Poinformowanie załogi o nowym pracowniku (dueDate: ${t.minus3WorkDays}, deadlineRule: "maks na 3 dni robocze przed rozpoczęciem pracy")
 
 Etap 2 "Pierwszy dzień pracy":
-1. Podpisanie umowy ("${brief.contractType}") (+ upoważnienie RODO dla UoP/zlecenia albo umowa powierzenia DPA art. 28 RODO dla B2B, jeśli zaznaczono dostęp RODO) (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy")
+1. Podpisanie umowy ("${brief.contractType}") (+ jeśli zaznaczono dostęp RODO: dla "Umowa o pracę" oraz "Umowa zlecenie" dodaj upoważnienie do przetwarzania danych osobowych z podstawą prawną wyłącznie art. 29 RODO — NIE używaj art. 28 RODO dla umowy o pracę; wyłącznie dla "Kontrakt B2B" dodaj umowę powierzenia przetwarzania danych DPA na podstawie art. 28 RODO) (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy")
 2. Rejestracja pracownika w systemie kadrowym i ZUS (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy (ZUS maks do 7 dni: ${t.plus7CalendarDays})" — dla UoP: ZUS ZUA; dla Zlecenia: ZUS ZUA/ZZA + oświadczenie ZUS; dla B2B: rejestracja w bazie współpracowników i systemie rozliczeń faktur, bez ZUS)
-3. Zebranie dokumentów do teczki osobowej, założenie teczki osobowej (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy") — KONIECZNIE wypełnij pole subItems:
-   - dla UoP: ["Kwestionariusz osobowy", "Kopia dyplomu", "Kopia świadectw pracy", "Zaświadczenie lekarskie", "Umowa o pracę", "Oświadczenie art. 29 § 3 KP", "Oświadczenie rodzica (jeśli dotyczy)", "PIT-2 i dyspozycja rachunku bankowego"] (+ "Upoważnienie RODO" jeśli zaznaczono)
-   - dla Zlecenia: ["Kwestionariusz zleceniobiorcy", "Oświadczenie do celów ZUS (zbieg tytułów / status studenta)", "Umowa zlecenie", "Dyspozycja numeru rachunku bankowego", "Zasady ewidencji godzin"]
-   - dla B2B: ["Wypis CEIDG/KRS", "Podpisana umowa B2B z klauzulą IP i NDA", "Umowa powierzenia danych DPA (jeśli RODO)", "Potwierdzenie numeru rachunku z Białej Listy VAT"]
+3. Zebranie dokumentów do teczki osobowej, założenie teczki osobowej (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy") — KONIECZNIE wypełnij pole subItems (czyste nazwy bez numerów na początku):
+   - dla UoP: ["Kwestionariusz osobowy", "Kopia dyplomu", "Kopia świadectw pracy", "Zaświadczenie lekarskie", "Umowa o pracę", "Oświadczenie art. 29 § 3 KP", "Oświadczenie rodzica (jeśli dotyczy)", "PIT-2 i dyspozycja rachunku bankowego"] (+ "Upoważnienie do przetwarzania danych osobowych (art. 29 RODO)" jeśli zaznaczono dostęp RODO)
+   - dla Zlecenia: ["Kwestionariusz zleceniobiorcy", "Oświadczenie do celów ZUS (zbieg tytułów / status studenta)", "Umowa zlecenie", "Dyspozycja numeru rachunku bankowego", "Zasady ewidencji godzin"] (+ "Upoważnienie do przetwarzania danych osobowych (art. 29 RODO)" jeśli zaznaczono dostęp RODO)
+   - dla B2B: ["Wypis CEIDG/KRS", "Podpisana umowa B2B z klauzulą IP i NDA", "Umowa powierzenia danych DPA (art. 28 RODO, jeśli RODO)", "Potwierdzenie numeru rachunku z Białej Listy VAT"]
 4. Poinformowanie firmy payrollowej o nowym pracowniku (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy" — dla B2B: poinformowanie działu księgowości/AP o nowym dostawcy i obiegu faktur)
 5. Szkolenie BHP (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy")
 6. Szkolenie Induction (dueDate: ${t.plus30CalendarDays}, deadlineRule: "Pierwszy miesiąc")
@@ -253,11 +268,12 @@ Etap 1 "Przed zatrudnieniem":
 5. Zamówienie konta mailowego i dostępu do sieci (dueDate: ${t.minus5Days}, deadlineRule: "maks na 5 dni przed rozpoczęciem pracy")
 6. Przydzielenie numeru wewnętrznego (dueDate: ${t.minus5Days}, deadlineRule: "maks na 5 dni przed rozpoczęciem pracy")
 7. Zamówienie wizytówek i karty wejściowej (dueDate: ${t.minus5Days}, deadlineRule: "maks na 5 dni przed rozpoczęciem pracy" — przy trybie "100% Zdalny" zaznacz wirtualną wizytówkę / kartę dostępu tylko na wizyty w biurze)
-8. Przygotowanie miejsca pracy dla nowego pracownika (dueDate: ${t.minus3WorkDays}, deadlineRule: "maks na 3 dni robocze przed rozpoczęciem pracy") — KONIECZNIE wypełnij subItems:
+8. Przygotowanie miejsca pracy dla nowego pracownika (dueDate: ${t.minus3WorkDays}, deadlineRule: "maks na 3 dni robocze przed rozpoczęciem pracy") — KONIECZNIE wypełnij subItems (czyste nazwy bez numerów na początku):
    - dla trybu Stacjonarny/Hybrydowy: ["Biurko", "Kontener zamykany na klucz", "Krzesło", "Telefon", "Miejsce parkingowe"]
    - dla trybu 100% Zdalny: ["Zestaw wysyłkowy do pracy zdalnej (kurier z wyprzedzeniem)", "Instrukcja bezpiecznej konfiguracji domowego stanowiska i VPN", "Ergonomia stanowiska zdalnego / monitor >4h (jeśli dotyczy)", "Rezerwacja biurka hot-desk na okazjonalne wizyty w biurze"]
-9. Przygotowanie narzędzi pracy (dueDate: ${t.minus3WorkDays}, deadlineRule: "min na 3 dni robocze przed rozpoczęciem pracy") — KONIECZNIE wypełnij subItems na podstawie listy z checklisty (dostosuj do auta służbowego i trybu pracy):
-   1. telefon komórkowy z kartą SIM, 2. ładowarka do telefonu komórkowego, 3. samochodowa ładowarka do telefonu komórkowego (jeśli auto), 4. karta paliwowa (jeśli auto), 5. karta parkingowa (jeśli biuro/auto), 6. karty taksówkowe (jeśli dotyczy), 7. karta wejściowa (jeśli biuro), 8. laptop z zasilaczem, 9. klucz do pokoju (jeśli biuro), 10. wizytówki. (Przy trybie 100% Zdalny dodaj informację o wysyłce kurierskiej z potwierdzeniem odbioru).
+9. Przygotowanie narzędzi pracy (dueDate: ${t.minus3WorkDays}, deadlineRule: "min na 3 dni robocze przed rozpoczęciem pracy") — KONIECZNIE wypełnij subItems dokładnie tą listą czystych nazw BEZ numerów ("1.", "2." itd.):
+   ${JSON.stringify(toolsSubItems)}
+   WAŻNE: Nie dodawaj prefiksów liczbowych ("1.", "2.") ani punktorów do żadnego elementu tablicy subItems — interfejs sam numeruje listę. Samochodową ładowarkę do telefonu oraz kartę paliwową umieszczaj w subItems WYŁĄCZNIE wtedy, gdy zaznaczono "Samochód służbowy"${brief.workMode === '100% Zdalny' ? '. W opisie zadania uwzględnij wysyłkę narzędzi kurierem z potwierdzeniem odbioru' : ''}.
 
 Etap 2 "Pierwszy dzień pracy":
 1. Odbiór narzędzi pracy (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy")
@@ -278,6 +294,52 @@ D) ZAKŁADKA 4 — Gotowe wiadomości (messages):
 - managerBrief: Brief organizacyjny dla ${brief.managerName} i Buddy'ego (do wysłania ${t.minus5Days}) dotyczący planu Induction, Manuala, szkolenia BHP, przygotowania miejsca i narzędzi pracy.
 
 STYL: Naturalna, profesjonalna polszczyzna z poprawną odmianą imion (${brief.firstName}, ${brief.managerName}), bez korporacyjnego żargonu, z czytelnymi akapitami (\\n) w wiadomościach.`;
+}
+
+function sanitizeStages(stages: unknown, brief: OnboardingBrief): unknown {
+  if (!Array.isArray(stages)) return stages;
+  return stages.map((stage) => {
+    if (!stage || typeof stage !== 'object') return stage;
+    const s = stage as Record<string, unknown>;
+    const tasks = Array.isArray(s.tasks)
+      ? s.tasks.map((task) => {
+          if (!task || typeof task !== 'object') return task;
+          const tk = { ...(task as Record<string, unknown>) };
+          if (Array.isArray(tk.subItems)) {
+            tk.subItems = tk.subItems
+              .filter((item): item is string => typeof item === 'string')
+              .map((item) => item.replace(/^\s*(?:\d+[.)]\s*|[-•–]\s*)+/, '').trim())
+              .filter((item) => {
+                if (!item) return false;
+                if (!brief.conditions.companyCar && /ładowark.*samochod|samochodow.*ładowark/i.test(item)) {
+                  return false;
+                }
+                return true;
+              });
+          }
+          if (
+            brief.contractType === 'Umowa o pracę' &&
+            typeof tk.legalRef === 'string' &&
+            /art\.?\s*28\s*RODO/i.test(tk.legalRef)
+          ) {
+            tk.legalRef = tk.legalRef.replace(/art\.?\s*28\s*RODO/gi, 'art. 29 RODO');
+          }
+          return tk;
+        })
+      : s.tasks;
+    return { ...s, tasks };
+  });
+}
+
+function sanitizeGeneratedPackage(
+  parsed: Record<string, unknown>,
+  brief: OnboardingBrief,
+): Record<string, unknown> {
+  return {
+    ...parsed,
+    hrStages: sanitizeStages(parsed.hrStages, brief),
+    itStages: sanitizeStages(parsed.itStages, brief),
+  };
 }
 
 async function generateWithModel(
@@ -410,7 +472,7 @@ async function startServer() {
       const prompt = buildPrompt(brief);
       const rawJson = await generateWithFallback(ai, prompt);
 
-      const parsed = JSON.parse(rawJson.trim());
+      const parsed = sanitizeGeneratedPackage(JSON.parse(rawJson.trim()), brief);
       res.json({
         ...parsed,
         brief,
