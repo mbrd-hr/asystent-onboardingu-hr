@@ -192,7 +192,7 @@ WYLICZONE DATY GRANICZNE Z CHECKLISTY (UŻYWAJ DOKŁADNIE TYCH DAT, NIE PRZELICZ
 - 1 dzień po akceptacji listu intencyjnego: ${t.offerPlus1Day}
 - Maks 3–5 dni po akceptacji oferty: ${t.offerPlus3To5Days}
 - Na miesiąc przed rozpoczęciem pracy: ${t.minus1Month}
-- Maks do 20. dnia miesiąca poprzedzającego zatrudnienie (prywatna opieka medyczna): ${t.medicalCare20thPrevMonth}
+- Termin dopisania osoby do pakietu prywatnej opieki medycznej (maks. 20. dzień miesiąca poprzedzającego start, aby pakiet działał od 1. dnia miesiąca zatrudnienia): ${t.medicalCare20thPrevMonth}
 - Na 2 tygodnie przed rozpoczęciem pracy: ${t.minus2Weeks}
 - Maks na 5 dni przed rozpoczęciem pracy: ${t.minus5Days}
 - Maks na 3 dni przed rozpoczęciem pracy: ${t.minus3Days}
@@ -222,7 +222,7 @@ Etap 1 "Przed zatrudnieniem":
 5. Wysłanie welcome pack (dueDate: ${t.offerPlus1Day}, deadlineRule: "1 dzień po akceptacji listu intencyjnego")
 6. Stworzenie umowy (dopasowanej do "${brief.contractType}") (dueDate: ${t.offerPlus3To5Days}, deadlineRule: "maks 3–5 dni po akceptacji oferty")
 7. Wysłanie kandydatowi umowy do wglądu (dueDate: ${t.offerPlus3To5Days}, deadlineRule: "maks 3–5 dni po akceptacji oferty")
-8. Rejestracja w prywatnej opiece medycznej (dueDate: ${t.medicalCare20thPrevMonth}, deadlineRule: "maks do 20. dnia miesiąca poprzedzającego zatrudnienie" — dla B2B jako opcjonalny benefit / pakiet jeśli przewidziano w kontrakcie)
+8. Rejestracja (dopisanie) w prywatnej opiece medycznej (dueDate: ${t.medicalCare20thPrevMonth}, deadlineRule: "dopisanie do pakietu maks. do 20. dnia mies. poprzedzającego start" — w opisie jasno wyjaśnij, że chodzi o termin zgłoszenia nowej osoby u dostawcy opieki medycznej, aby ochrona była aktywna od 1. dnia miesiąca rozpoczęcia pracy; dla B2B zaznacz jako opcjonalny benefit, jeśli przewidziano w kontrakcie)
 9. Umówienie szkolenia BHP (dueDate: ${t.minus5Days}, deadlineRule: "maks na 5 dni przed rozpoczęciem pracy" — dla B2B jako wprowadzenie w zasady BHP i bezpieczeństwa na terenie firmy/zdalnie)
 10. Ustalenie planu Induction i przygotowanie Manuala (dueDate: ${t.minus5Days}, deadlineRule: "maks na 5 dni przed rozpoczęciem pracy")
 11. Przygotowanie komunikatu o nowym pracowniku i skonsultowanie go z pracownikiem (dueDate: ${t.minus3Days}, deadlineRule: "przygotowanie maks -5 dni, konsultacja maks -3 dni")

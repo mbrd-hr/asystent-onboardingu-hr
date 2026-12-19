@@ -252,9 +252,15 @@ export function BriefForm({
               className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white text-[#111318] border border-[#D4DAE3] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:ring-2 focus:ring-[#1E3A8A]/15 transition-colors"
             />
             {hasOfferDate && timeline && (
-              <div className="mt-1 flex items-center justify-between text-[11px] text-[#647082]">
-                <span>Pre-onboarding +1 dzień: {timeline.offerPlus1Day}</span>
-                <span className="font-mono tabular-nums">Umowa: do {timeline.offerPlus3To5Days}</span>
+              <div className="mt-1.5 space-y-0.5 text-[11px] text-[#647082] leading-snug">
+                <div>
+                  Pre-onboarding (+1 dzień rob.):{' '}
+                  <span className="font-mono tabular-nums text-[#2D3542]">{timeline.offerPlus1Day}</span>
+                </div>
+                <div>
+                  Przygotowanie umowy do wglądu (3–5 dni): do{' '}
+                  <span className="font-mono tabular-nums text-[#2D3542]">{timeline.offerPlus3To5Days}</span>
+                </div>
               </div>
             )}
           </div>
@@ -293,11 +299,15 @@ export function BriefForm({
             />
             {hasStartDate && timeline && (
               <>
-                <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#525B6B]">
-                  <span>{timeline.startDateFull}</span>
-                  <span className="font-mono tabular-nums text-[#647082]">
-                    Opieka med.: do {timeline.medicalCare20thPrevMonth}
-                  </span>
+                <div className="mt-1.5 space-y-1 text-[11px]">
+                  <div className="text-[#2D3542] font-medium">{timeline.startDateFull}</div>
+                  <p className="text-[#647082] leading-snug">
+                    Termin dopisania osoby do pakietu prywatnej opieki medycznej: do{' '}
+                    <span className="font-mono tabular-nums text-[#2D3542]">
+                      {timeline.medicalCare20thPrevMonth}
+                    </span>{' '}
+                    (20. dzień miesiąca poprzedzającego start — aby pakiet był aktywny od 1. dnia miesiąca zatrudnienia).
+                  </p>
                 </div>
                 {timeline.isStartWeekend && (
                   <p className="mt-2 flex items-start gap-1.5 text-xs text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-2.5 py-2">
