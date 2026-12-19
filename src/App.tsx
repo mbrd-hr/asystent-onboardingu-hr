@@ -312,7 +312,7 @@ export default function App() {
                       {pkg.brief.firstName} — {pkg.brief.role}
                     </h1>
                     <span className="text-xs text-[#647082] whitespace-nowrap">
-                      {pkg.source === 'example' ? 'Przykładowy podgląd' : 'Pakiet wygenerowany'}
+                      Pakiet wygenerowany
                     </span>
                   </div>
 
