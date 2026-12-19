@@ -1,5 +1,6 @@
-import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react';
-import { calculateOnboardingTimeline, getDefaultStartDateIso } from '../lib/dates';
+import { AlertTriangle, Check, Loader2, ShieldCheck } from 'lucide-react';
+import { PRESET_BRIEFS } from '../data/presets';
+import { calculateOnboardingTimeline, getDefaultStartDateIso, getTodayIso } from '../lib/dates';
 import type { ContractType, OnboardingBrief, WorkMode } from '../types/onboarding';
 
 interface BriefFormProps {
@@ -8,8 +9,9 @@ interface BriefFormProps {
   onSubmit: () => void;
   isGenerating: boolean;
   isDirty: boolean;
-  activePresetId?: string | null;
-  onSelectPreset?: (presetId: string) => void;
+  activePresetId: string | null;
+  onSelectPreset: (presetId: string) => void;
+  onClear: () => void;
 }
 
 const CONTRACT_OPTIONS: ContractType[] = ['Umowa o pracę', 'Umowa zlecenie', 'Kontrakt B2B'];
@@ -21,8 +23,31 @@ export function BriefForm({
   onSubmit,
   isGenerating,
   isDirty,
+  activePresetId,
+  onSelectPreset,
+  onClear,
 }: BriefFormProps) {
-  const timeline = calculateOnboardingTimeline(brief.startDate);
+  const hasOfferDate = brief.offerAcceptedDate.trim().length > 0;
+  const hasStartDate = brief.startDate.trim().length > 0;
+  const timeline =
+    hasStartDate || hasOfferDate
+      ? calculateOnboardingTimeline(
+          hasStartDate ? brief.startDate : getDefaultStartDateIso(30),
+          hasOfferDate ? brief.offerAcceptedDate : getTodayIso(),
+        )
+      : null;
+
+  const hasAnyInput =
+    brief.firstName.trim().length > 0 ||
+    brief.role.trim().length > 0 ||
+    brief.department.trim().length > 0 ||
+    brief.managerName.trim().length > 0 ||
+    hasOfferDate ||
+    hasStartDate ||
+    brief.conditions.monitorOver4h ||
+    brief.conditions.companyCar ||
+    brief.conditions.gdprAccess ||
+    brief.conditions.companyCreditCard;
 
   const updateField = <K extends keyof OnboardingBrief>(key: K, value: OnboardingBrief[K]) => {
     onChange({ ...brief, [key]: value });
@@ -49,14 +74,54 @@ export function BriefForm({
     brief.role.trim().length > 0 &&
     brief.department.trim().length > 0 &&
     brief.managerName.trim().length > 0 &&
+    brief.offerAcceptedDate.trim().length > 0 &&
     brief.startDate.trim().length > 0;
 
   return (
     <aside className="bg-white border border-[#E2E6EC] rounded-xl overflow-hidden">
+      {/* Presets section */}
+      <div className="px-5 pt-5 pb-4 border-b border-[#E2E6EC]">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h2 className="text-sm font-semibold text-[#111318]">Szybkie szablony briefu</h2>
+          <span className="text-xs text-[#647082]">1 kliknięcie</span>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          {PRESET_BRIEFS.map((preset) => {
+            const isSelected = activePresetId === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => onSelectPreset(preset.id)}
+                className={`w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium transition-colors duration-150 flex items-center justify-between gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] ${
+                  isSelected
+                    ? 'bg-[#EEF2FF] text-[#1E3A8A] border border-[#C7D4F5]'
+                    : 'bg-[#F6F7F9] text-[#2D3542] border border-transparent hover:bg-[#ECEFF4] hover:text-[#111318]'
+                }`}
+              >
+                <span className="truncate">{preset.label}</span>
+                {isSelected && <Check className="w-3.5 h-3.5 shrink-0 text-[#1E3A8A]" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Main Brief Form */}
       <form onSubmit={handleFormSubmit} className="p-5 space-y-5">
         <div>
-          <h2 className="text-base font-semibold text-[#111318]">Brief nowej osoby</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-[#111318]">Brief nowej osoby</h2>
+            {hasAnyInput && (
+              <button
+                type="button"
+                onClick={onClear}
+                className="text-xs text-[#647082] hover:text-[#111318] transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A8A] rounded"
+              >
+                Wyczyść
+              </button>
+            )}
+          </div>
           <p className="mt-1 text-xs text-[#525B6B] flex items-start gap-1.5 leading-relaxed">
             <ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#0F6B54]" aria-hidden="true" />
             <span>Wpisuj wyłącznie imię — aplikacja nie zapisuje danych wrażliwych ani PESEL (RODO).</span>
@@ -191,19 +256,59 @@ export function BriefForm({
             </div>
           </fieldset>
 
+          {/* Offer Accepted Date */}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label htmlFor="offerAcceptedDate" className="block text-xs font-medium text-[#2D3542]">
+                Akceptacja listu intencyjnego / oferty
+              </label>
+              <button
+                type="button"
+                onClick={() => updateField('offerAcceptedDate', getTodayIso())}
+                className="text-[11px] font-medium text-[#1E3A8A] hover:underline focus-visible:outline-2 focus-visible:outline-[#1E3A8A] rounded"
+              >
+                Dzisiaj
+              </button>
+            </div>
+            <input
+              id="offerAcceptedDate"
+              type="date"
+              required
+              value={brief.offerAcceptedDate}
+              onChange={(e) => updateField('offerAcceptedDate', e.target.value)}
+              className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white text-[#111318] border border-[#D4DAE3] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:ring-2 focus:ring-[#1E3A8A]/15 transition-colors"
+            />
+            {hasOfferDate && timeline && (
+              <div className="mt-1 flex items-center justify-between text-[11px] text-[#647082]">
+                <span>Pre-onboarding +1 dzień: {timeline.offerPlus1Day}</span>
+                <span className="font-mono tabular-nums">Umowa: do {timeline.offerPlus3To5Days}</span>
+              </div>
+            )}
+          </div>
+
           {/* Start Date */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <label htmlFor="startDate" className="block text-xs font-medium text-[#2D3542]">
                 Data rozpoczęcia pracy
               </label>
-              <button
-                type="button"
-                onClick={() => updateField('startDate', getDefaultStartDateIso(14))}
-                className="text-[11px] font-medium text-[#1E3A8A] hover:underline focus-visible:outline-2 focus-visible:outline-[#1E3A8A] rounded"
-              >
-                Za 14 dni
-              </button>
+              <div className="flex items-center gap-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => updateField('startDate', getDefaultStartDateIso(14))}
+                  className="font-medium text-[#1E3A8A] hover:underline focus-visible:outline-2 focus-visible:outline-[#1E3A8A] rounded"
+                >
+                  Za 14 dni
+                </button>
+                <span className="text-[#CBD3DF]" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => updateField('startDate', getDefaultStartDateIso(30))}
+                  className="font-medium text-[#1E3A8A] hover:underline focus-visible:outline-2 focus-visible:outline-[#1E3A8A] rounded"
+                >
+                  Za 30 dni
+                </button>
+              </div>
             </div>
             <input
               id="startDate"
@@ -213,24 +318,28 @@ export function BriefForm({
               onChange={(e) => updateField('startDate', e.target.value)}
               className="w-full h-10 px-3 text-sm font-mono tabular-nums bg-white text-[#111318] border border-[#D4DAE3] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:ring-2 focus:ring-[#1E3A8A]/15 transition-colors"
             />
-            <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#525B6B]">
-              <span>{timeline.startDateFull}</span>
-              <span className="font-mono tabular-nums text-[#647082]">
-                ZUS/KP: do {timeline.plus7CalendarDays}
-              </span>
-            </div>
-            {timeline.isStartWeekend && (
-              <p className="mt-2 flex items-start gap-1.5 text-xs text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-2.5 py-2">
-                <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
-                <span>Wybrana data wypada w weekend — w praktyce kadrowej zalecamy dzień roboczy.</span>
-              </p>
+            {hasStartDate && timeline && (
+              <>
+                <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#525B6B]">
+                  <span>{timeline.startDateFull}</span>
+                  <span className="font-mono tabular-nums text-[#647082]">
+                    Opieka med.: do {timeline.medicalCare20thPrevMonth}
+                  </span>
+                </div>
+                {timeline.isStartWeekend && (
+                  <p className="mt-2 flex items-start gap-1.5 text-xs text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-2.5 py-2">
+                    <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                    <span>Wybrana data wypada w weekend — w praktyce kadrowej zalecamy dzień roboczy.</span>
+                  </p>
+                )}
+              </>
             )}
           </div>
 
           {/* Additional Conditions */}
           <fieldset className="pt-1">
             <legend className="block text-xs font-medium text-[#2D3542] mb-2">
-              Dodatkowe warunki stanowiska
+              Dodatkowe warunki i narzędzia stanowiska
             </legend>
             <div className="space-y-2">
               {(
@@ -238,17 +347,22 @@ export function BriefForm({
                   {
                     key: 'monitorOver4h',
                     label: 'Praca przy monitorze ekranowym >4h',
-                    hint: 'Czynnik na skierowaniu med. pracy i refundacja okularów',
+                    hint: 'Czynnik na skierowaniu med. pracy i ergonomia stanowiska',
                   },
                   {
                     key: 'companyCar',
-                    label: 'Samochód służbowy',
-                    hint: 'Badania kat. B, polityka flotowa, protokół pojazdu',
+                    label: 'Samochód służbowy (tymczasowy i docelowy)',
+                    hint: 'Zamówienie auta tymczasowego/docelowego, karta paliwowa, polityka',
                   },
                   {
                     key: 'gdprAccess',
                     label: 'Dostęp do danych osobowych (RODO)',
-                    hint: 'Upoważnienie RODO / umowa powierzenia DPA',
+                    hint: 'Upoważnienie RODO / umowa powierzenia DPA, kontener na klucz',
+                  },
+                  {
+                    key: 'companyCreditCard',
+                    label: 'Służbowa karta kredytowa',
+                    hint: 'Zamówienie służbowej karty kredytowej po zatrudnieniu',
                   },
                 ] as const
               ).map((item) => {
@@ -285,7 +399,7 @@ export function BriefForm({
 
         {/* Submit CTA */}
         <div className="pt-2 border-t border-[#E2E6EC] space-y-2">
-          {isDirty && canSubmit && !isGenerating && (
+          {isDirty && !isGenerating && (
             <p className="text-xs text-[#1E3A8A]">
               Brief został zmieniony — wygeneruj zaktualizowany pakiet.
             </p>

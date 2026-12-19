@@ -7,14 +7,21 @@ interface PrintPackageProps {
 }
 
 export function PrintPackage({ pkg, completedIds }: PrintPackageProps) {
-  const timeline = calculateOnboardingTimeline(pkg.brief.startDate);
+  const timeline = calculateOnboardingTimeline(pkg.brief.startDate, pkg.brief.offerAcceptedDate);
   const conditions: string[] = [];
   if (pkg.brief.conditions.monitorOver4h) conditions.push('Monitor ekranowy >4h');
   if (pkg.brief.conditions.companyCar) conditions.push('Samochód służbowy');
   if (pkg.brief.conditions.gdprAccess) conditions.push('Dostęp do danych osobowych (RODO)');
+  if (pkg.brief.conditions.companyCreditCard) conditions.push('Służbowa karta kredytowa');
 
   const allTasks = [...pkg.hrStages.flatMap((s) => s.tasks), ...pkg.itStages.flatMap((s) => s.tasks)];
   const completedCount = allTasks.filter((t) => Boolean(completedIds[t.id])).length;
+
+  const messageList = [
+    pkg.messages.welcomeEmail,
+    ...(pkg.messages.teamAnnouncement ? [pkg.messages.teamAnnouncement] : []),
+    pkg.messages.managerBrief,
+  ];
 
   return (
     <div className="hidden print:block text-[#111318] bg-white">
@@ -34,6 +41,8 @@ export function PrintPackage({ pkg, completedIds }: PrintPackageProps) {
           <span>{pkg.brief.contractType}</span>
           <span>·</span>
           <span>{pkg.brief.workMode}</span>
+          <span>·</span>
+          <span className="font-mono tabular-nums">List intencyjny: {timeline.offerAcceptedFormatted}</span>
           <span>·</span>
           <span className="font-mono tabular-nums">Start: {timeline.startDateFormatted}</span>
           <span>·</span>
@@ -73,9 +82,19 @@ export function PrintPackage({ pkg, completedIds }: PrintPackageProps) {
                         <td className="py-1.5 pr-3 align-top">
                           <div className="font-medium text-[#111318]">{task.title}</div>
                           <div className="text-[10.5px] text-[#525B6B] mt-0.5">{task.description}</div>
+                          {task.subItems && task.subItems.length > 0 && (
+                            <ol className="mt-1 pl-4 list-decimal text-[10px] text-[#2D3542] space-y-0.5">
+                              {task.subItems.map((sub, i) => (
+                                <li key={i}>{sub}</li>
+                              ))}
+                            </ol>
+                          )}
                         </td>
-                        <td className="py-1.5 pr-3 align-top w-28 text-[10.5px] text-[#3C4453]">
+                        <td className="py-1.5 pr-3 align-top w-32 text-[10.5px] text-[#3C4453]">
                           <div>{task.owner}</div>
+                          {task.deadlineRule && (
+                            <div className="text-[9.5px] text-[#525B6B] mt-0.5">{task.deadlineRule}</div>
+                          )}
                           {task.legalRef && (
                             <div className="font-mono text-[#525B6B] mt-0.5">{task.legalRef}</div>
                           )}
@@ -94,13 +113,13 @@ export function PrintPackage({ pkg, completedIds }: PrintPackageProps) {
       </section>
 
       {/* 2. IT & Administration */}
-      <section className="mb-6 print-avoid-break">
+      <section className="mb-6 print-page-break">
         <h2 className="text-sm font-bold text-[#111318] pb-1.5 mb-3 border-b border-[#CBD3DF]">
           2. IT, Sprzęt i Administracja
         </h2>
         <div className="space-y-4">
           {pkg.itStages.map((stage) => (
-            <div key={stage.id}>
+            <div key={stage.id} className="print-avoid-break">
               <div className="flex items-baseline justify-between text-xs font-semibold text-[#111318] mb-1.5">
                 <span>{stage.title}</span>
                 <span className="font-mono tabular-nums text-[#525B6B]">{stage.deadlineLabel}</span>
@@ -117,9 +136,19 @@ export function PrintPackage({ pkg, completedIds }: PrintPackageProps) {
                         <td className="py-1.5 pr-3 align-top">
                           <div className="font-medium text-[#111318]">{task.title}</div>
                           <div className="text-[10.5px] text-[#525B6B] mt-0.5">{task.description}</div>
+                          {task.subItems && task.subItems.length > 0 && (
+                            <ol className="mt-1 pl-4 list-decimal text-[10px] text-[#2D3542] space-y-0.5">
+                              {task.subItems.map((sub, i) => (
+                                <li key={i}>{sub}</li>
+                              ))}
+                            </ol>
+                          )}
                         </td>
-                        <td className="py-1.5 pr-3 align-top w-28 text-[10.5px] text-[#3C4453]">
-                          {task.owner}
+                        <td className="py-1.5 pr-3 align-top w-32 text-[10.5px] text-[#3C4453]">
+                          <div>{task.owner}</div>
+                          {task.deadlineRule && (
+                            <div className="text-[9.5px] text-[#525B6B] mt-0.5">{task.deadlineRule}</div>
+                          )}
                         </td>
                         <td className="py-1.5 align-top w-20 text-right font-mono tabular-nums text-[10.5px] text-[#111318]">
                           {task.dueDate}
@@ -183,7 +212,7 @@ export function PrintPackage({ pkg, completedIds }: PrintPackageProps) {
         <h2 className="text-sm font-bold text-[#111318] pb-1.5 mb-3 border-b border-[#CBD3DF]">
           4. Gotowe wiadomości
         </h2>
-        {[pkg.messages.welcomeEmail, pkg.messages.managerBrief].map((msg, idx) => (
+        {messageList.map((msg, idx) => (
           <div key={idx} className="mb-5 print-avoid-break border border-[#D4DAE3] rounded p-3.5">
             <div className="text-xs font-semibold text-[#111318]">{msg.title}</div>
             <div className="text-[10.5px] text-[#525B6B] mt-0.5">

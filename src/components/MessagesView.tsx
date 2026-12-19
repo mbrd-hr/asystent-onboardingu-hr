@@ -4,6 +4,7 @@ import type { MessageTemplate } from '../types/onboarding';
 
 interface MessagesViewProps {
   welcomeEmail: MessageTemplate;
+  teamAnnouncement?: MessageTemplate;
   managerBrief: MessageTemplate;
 }
 
@@ -102,10 +103,11 @@ function MessageBlock({
   );
 }
 
-export function MessagesView({ welcomeEmail, managerBrief }: MessagesViewProps) {
+export function MessagesView({ welcomeEmail, teamAnnouncement, managerBrief }: MessagesViewProps) {
   return (
     <div className="divide-y divide-[#E2E6EC]">
       <MessageBlock id="welcome" template={welcomeEmail} />
+      {teamAnnouncement && <MessageBlock id="announcement" template={teamAnnouncement} />}
       <MessageBlock id="manager" template={managerBrief} />
     </div>
   );

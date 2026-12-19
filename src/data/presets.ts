@@ -1,4 +1,4 @@
-import { calculateOnboardingTimeline, getDefaultStartDateIso } from '../lib/dates';
+import { calculateOnboardingTimeline, getDefaultStartDateIso, getTodayIso } from '../lib/dates';
 import type { OnboardingBrief, OnboardingPackage, PresetBrief } from '../types/onboarding';
 
 export const PRESET_BRIEFS: PresetBrief[] = [
@@ -16,6 +16,7 @@ export const PRESET_BRIEFS: PresetBrief[] = [
         monitorOver4h: true,
         companyCar: false,
         gdprAccess: true,
+        companyCreditCard: false,
       },
     },
   },
@@ -33,6 +34,7 @@ export const PRESET_BRIEFS: PresetBrief[] = [
         monitorOver4h: true,
         companyCar: false,
         gdprAccess: true,
+        companyCreditCard: false,
       },
     },
   },
@@ -50,6 +52,7 @@ export const PRESET_BRIEFS: PresetBrief[] = [
         monitorOver4h: false,
         companyCar: true,
         gdprAccess: true,
+        companyCreditCard: true,
       },
     },
   },
@@ -57,146 +60,249 @@ export const PRESET_BRIEFS: PresetBrief[] = [
 
 export function createInitialBrief(): OnboardingBrief {
   return {
-    ...PRESET_BRIEFS[0].brief,
-    startDate: getDefaultStartDateIso(14),
+    firstName: '',
+    role: '',
+    department: '',
+    managerName: '',
+    contractType: 'Umowa o pracę',
+    workMode: 'Hybrydowy',
+    offerAcceptedDate: '',
+    startDate: '',
+    conditions: {
+      monitorOver4h: false,
+      companyCar: false,
+      gdprAccess: false,
+      companyCreditCard: false,
+    },
   };
 }
 
-export function createDefaultAnnaPackage(startDateIso?: string): OnboardingPackage {
+export function createDefaultAnnaPackage(
+  startDateIso?: string,
+  offerAcceptedDateIso?: string,
+): OnboardingPackage {
   const brief: OnboardingBrief = {
     ...PRESET_BRIEFS[0].brief,
-    startDate: startDateIso ?? getDefaultStartDateIso(14),
+    offerAcceptedDate: offerAcceptedDateIso ?? getTodayIso(),
+    startDate: startDateIso ?? getDefaultStartDateIso(30),
   };
-  const t = calculateOnboardingTimeline(brief.startDate);
+  const t = calculateOnboardingTimeline(brief.startDate, brief.offerAcceptedDate);
 
   return {
     brief,
     summary:
-      'Pakiet dla umowy o pracę w trybie hybrydowym na stanowisku z dostępem do danych kadrowo-płacowych (RODO) i pracą przy monitorze powyżej 4 godzin dziennie. Uwzględnia badania wstępne z czynnikiem monitora ekranowego, formalności z Kodeksu pracy, termin 7 dni na ZUS ZUA oraz konfigurację dostępów kadrowych.',
+      'Kompletna lista wdrożeniowa oparta na 3 etapach (Przed zatrudnieniem, Pierwszy dzień pracy, Pozostałe) dla umowy o pracę w trybie hybrydowym na stanowisku z dostępem do danych osobowych (RODO) i pracą przy monitorze >4h. Uwzględnia ścieżkę od listu intencyjnego, przez pre-onboarding, opiekę medyczną, rejestrację w ZUS i firmie payrollowej, aż po umowę docelową po okresie próbnym.',
     hrStages: [
       {
         id: 'hr-pre',
-        title: 'Przed 1. dniem',
-        deadlineLabel: `do ${t.preboarding1WorkDayBefore}`,
+        title: 'Przed zatrudnieniem',
+        deadlineLabel: `${t.offerAcceptedFormatted} – ${t.minus3WorkDays}`,
         tasks: [
           {
             id: 'hr-1',
-            title: 'Skierowanie na wstępne badania lekarskie (medycyna pracy)',
+            title: 'Podpisanie z kandydatem listu intencyjnego',
             description:
-              'Wystawienie skierowania z wyraźnym wskazaniem pracy przy monitorze ekranowym >4h dziennie. Orzeczenie o braku przeciwwskazań musi wpłynąć przed dopuszczeniem do pracy.',
-            owner: 'Kadry',
-            dueDate: t.preboarding5WorkDaysBefore,
-            legalRef: 'art. 229 § 1 i 4 KP',
+              'Potwierdzenie warunków zatrudnienia, daty startu i akceptacji oferty przez Annę jako punkt wyjścia dla wszystkich terminów pre-onboardingowych.',
+            owner: 'HR / Rekrutacja',
+            dueDate: t.offerAcceptedFormatted,
+            deadlineRule: 'punkt wyjścia procesu',
           },
           {
             id: 'hr-2',
-            title: 'Zebranie kwestionariusza osobowego i dokumentów stażowych',
+            title: 'Przekazanie kandydatowi formularzy do wypełnienia',
             description:
-              'Pozyskanie danych kandydata/pracownika, świadectw pracy oraz dyplomu ukończenia studiów w celu prawidłowego naliczenia wymiaru urlopu wypoczynkowego.',
+              'Wysłanie kwestionariusza osobowego, formularza zgłoszenia do prywatnej opieki medycznej, oświadczenia PIT-2 oraz instrukcji dot. dokumentów stażowych.',
             owner: 'Kadry',
-            dueDate: t.preboarding3WorkDaysBefore,
+            dueDate: t.offerPlus1Day,
+            deadlineRule: '1 dzień po akceptacji listu intencyjnego',
             legalRef: 'art. 22¹ KP',
           },
           {
             id: 'hr-3',
-            title: 'Przygotowanie umowy o pracę i pakietu dokumentów kadrowych',
+            title: 'Wydanie skierowania na badania lekarskie',
             description:
-              'Przygotowanie projektu umowy o pracę, porozumienia dot. pracy hybrydowej/zdalnej, oświadczenia PIT-2, klauzuli informacyjnej RODO oraz oceny ryzyka zawodowego.',
+              'Wystawienie skierowania na badania wstępne medycyny pracy z wyraźnym wskazaniem pracy przy monitorze ekranowym >4h dziennie.',
             owner: 'Kadry',
-            dueDate: t.preboarding1WorkDayBefore,
-            legalRef: 'art. 29 § 1–2 KP',
+            dueDate: t.offerPlus1Day,
+            deadlineRule: '1 dzień po akceptacji listu intencyjnego',
+            legalRef: 'art. 229 § 1 i 4 KP',
+          },
+          {
+            id: 'hr-4',
+            title: 'Wysłanie e-maila w ramach pre-onboarding',
+            description:
+              'Przesłanie ciepłej wiadomości z planem kroków przed startem, listą wymaganych dokumentów oraz kontaktem do opiekuna w HR i Marka.',
+            owner: 'HR',
+            dueDate: t.offerPlus1Day,
+            deadlineRule: '1 dzień po akceptacji listu intencyjnego',
+          },
+          {
+            id: 'hr-5',
+            title: 'Wysłanie welcome pack',
+            description:
+              'Nadanie lub przygotowanie pakietu powitalnego dla nowej osoby z materiałami o firmie i drobnymi gadżetami powitalnymi.',
+            owner: 'HR / Administracja',
+            dueDate: t.offerPlus1Day,
+            deadlineRule: '1 dzień po akceptacji listu intencyjnego',
+          },
+          {
+            id: 'hr-6',
+            title: 'Stworzenie umowy o pracę',
+            description:
+              'Przygotowanie projektu umowy o pracę (okres próbny), informacji z art. 29 § 3 KP, porozumienia o pracy hybrydowej oraz upoważnienia RODO.',
+            owner: 'Kadry',
+            dueDate: t.offerPlus3To5Days,
+            deadlineRule: 'maks 3–5 dni po akceptacji oferty',
+            legalRef: 'art. 29 KP',
+          },
+          {
+            id: 'hr-7',
+            title: 'Wysłanie kandydatowi umowy o pracę do wglądu',
+            description:
+              'Przesłanie projektu umowy o pracę Annie do wcześniejszego zapoznania się i wyjaśnienia ewentualnych pytań przed 1. dniem pracy.',
+            owner: 'Kadry',
+            dueDate: t.offerPlus3To5Days,
+            deadlineRule: 'maks 3–5 dni po akceptacji oferty',
+          },
+          {
+            id: 'hr-8',
+            title: 'Rejestracja w prywatnej opiece medycznej',
+            description:
+              'Zgłoszenie nowej osoby do pakietu opieki medycznej u dostawcy, aby ochrona obowiązywała od 1. dnia miesiąca zatrudnienia.',
+            owner: 'HR / Benefity',
+            dueDate: t.medicalCare20thPrevMonth,
+            deadlineRule: 'maks do 20. dnia mies. poprzedzającego zatrudnienie',
+          },
+          {
+            id: 'hr-9',
+            title: 'Umówienie szkolenia BHP',
+            description:
+              'Rezerwacja terminu szkolenia wstępnego BHP (instruktaż ogólny) na 1. dzień pracy oraz poinformowanie Marka o instruktażu stanowiskowym.',
+            owner: 'HR / BHP',
+            dueDate: t.minus5Days,
+            deadlineRule: 'maks na 5 dni przed rozpoczęciem pracy',
+            legalRef: 'art. 237³ § 2 KP',
+          },
+          {
+            id: 'hr-10',
+            title: 'Ustalenie planu Induction i przygotowanie Manuala',
+            description:
+              'Opracowanie z Markiem harmonogramu spotkań wdrożeniowych (Induction) oraz aktualizacja podręcznika pracownika (Manuala) z procedurami działu.',
+            owner: 'HR / Marek',
+            dueDate: t.minus5Days,
+            deadlineRule: 'maks na 5 dni przed rozpoczęciem pracy',
+          },
+          {
+            id: 'hr-11',
+            title: 'Przygotowanie i skonsultowanie z pracownikiem komunikatu powitalnego',
+            description:
+              'Napisanie krótkiego komunikatu o dołączeniu Anny (maks na 5 dni przed startem) i przesłanie go Annie do akceptacji (maks na 3 dni przed startem).',
+            owner: 'HR / Komunikacja',
+            dueDate: t.minus3Days,
+            deadlineRule: 'przygotowanie -5 dni · konsultacja -3 dni',
+          },
+          {
+            id: 'hr-12',
+            title: 'Poinformowanie załogi o nowym pracowniku',
+            description:
+              'Wysłanie zaakceptowanego przez Annę komunikatu powitalnego na forum zespołu / firmy z datą startu i zakresem jej roli.',
+            owner: 'HR / Marek',
+            dueDate: t.minus3WorkDays,
+            deadlineRule: 'maks na 3 dni robocze przed rozpoczęciem pracy',
           },
         ],
       },
       {
         id: 'hr-day1',
-        title: '1. dzień pracy',
+        title: 'Pierwszy dzień pracy',
         deadlineLabel: t.startDateFormatted,
         tasks: [
           {
-            id: 'hr-4',
-            title: 'Podpisanie umowy o pracę i odbiór oświadczeń startowych',
+            id: 'hr-13',
+            title: 'Podpisanie umowy o pracę',
             description:
-              'Podpisanie umowy przed rozpoczęciem obowiązków. Odbiór PIT-2, dyspozycji numeru rachunku bankowego do wypłaty wynagrodzenia oraz oświadczenia o zapoznaniu z regulaminem pracy.',
+              'Obustronne podpisanie umowy o pracę przed dopuszczeniem Anny do wykonywania obowiązków oraz nadanie upoważnienia do przetwarzania danych osobowych (RODO).',
             owner: 'Kadry',
             dueDate: t.startDateFormatted,
-            legalRef: 'art. 29 § 2 i art. 86 § 3 KP',
+            deadlineRule: 'dzień pierwszy',
+            legalRef: 'art. 29 § 2 KP / art. 29 RODO',
           },
           {
-            id: 'hr-5',
-            title: 'Szkolenie wstępne BHP (instruktaż ogólny i stanowiskowy)',
+            id: 'hr-14',
+            title: 'Rejestracja pracownika w systemie kadrowym i ZUS',
             description:
-              'Przeprowadzenie instruktażu ogólnego przez służbę BHP oraz instruktażu stanowiskowego przez Marka. Zapoznanie z zasadami BHP pracy zdalnej i ergonomii stanowiska komputerowego.',
+              'Wprowadzenie danych Anny do systemu kadrowo-płacowego oraz przygotowanie i wysłanie zgłoszenia ZUS ZUA (nieprzekraczalny termin ustawowy: 7 dni, tj. do ' +
+              t.plus7CalendarDays +
+              ').',
+            owner: 'Kadry i Płace',
+            dueDate: t.startDateFormatted,
+            deadlineRule: 'dzień pierwszy (ZUS maks do 7 dni)',
+            legalRef: 'ZUS ZUA · art. 36 ust. 4 ustawy o SUS',
+          },
+          {
+            id: 'hr-15',
+            title: 'Zebranie dokumentów do teczki osobowej i założenie teczki osobowej',
+            description:
+              'Kompletowanie akt osobowych (części A i B) i weryfikacja wszystkich oświadczeń wymaganych przy zatrudnieniu:',
+            owner: 'Kadry',
+            dueDate: t.startDateFormatted,
+            deadlineRule: 'dzień pierwszy',
+            legalRef: 'Rozp. MRPiPS ws. dokumentacji',
+            subItems: [
+              'Kwestionariusz osobowy',
+              'Kopia dyplomu',
+              'Kopia świadectw pracy',
+              'Zaświadczenie lekarskie (orzeczenie medycyny pracy)',
+              'Umowa o pracę',
+              'Oświadczenie / informacja z art. 29 § 3 KP',
+              'Oświadczenie rodzica (art. 188 / 178 KP — jeśli dotyczy)',
+              'PIT-2, dyspozycja numeru rachunku bankowego i upoważnienie RODO',
+            ],
+          },
+          {
+            id: 'hr-16',
+            title: 'Poinformowanie firmy payrollowej o nowym pracowniku',
+            description:
+              'Przekazanie kompletu danych do naliczania wynagrodzeń (umowa, PIT-2, koszty uzyskania, rachunek bankowy, PPK) do zewnętrznego biura płacowego lub działu payroll.',
+            owner: 'Kadry',
+            dueDate: t.startDateFormatted,
+            deadlineRule: 'dzień pierwszy',
+          },
+          {
+            id: 'hr-17',
+            title: 'Szkolenie BHP',
+            description:
+              'Przeprowadzenie instruktażu ogólnego (służba BHP) oraz instruktażu stanowiskowego (Marek), z uwzględnieniem ergonomii monitora >4h i zasad BHP pracy hybrydowej.',
             owner: 'BHP / Marek',
             dueDate: t.startDateFormatted,
-            legalRef: 'art. 237³ § 2 KP',
+            deadlineRule: 'dzień pierwszy',
+            legalRef: 'art. 237³ KP',
           },
           {
-            id: 'hr-6',
-            title: 'Nadanie upoważnienia do przetwarzania danych osobowych (RODO)',
+            id: 'hr-18',
+            title: 'Szkolenie Induction',
             description:
-              'Podpisanie imiennego upoważnienia do przetwarzania danych kadrowo-płacowych oraz zobowiązania do zachowania poufności (w tym danych szczególnych kategorii, np. zwolnień lekarskich).',
-            owner: 'Kadry / IOD',
-            dueDate: t.startDateFormatted,
-            legalRef: 'art. 29 RODO',
+              'Udział Anny w cyklu spotkań wprowadzających w strukturę firmy, kluczowe procesy, kulturę organizacyjną oraz współpracę między działami.',
+            owner: 'HR / Marek',
+            dueDate: t.plus30CalendarDays,
+            deadlineRule: 'Pierwszy miesiąc',
           },
         ],
       },
       {
-        id: 'hr-day7',
-        title: 'Do 7 dni od startu',
-        deadlineLabel: `do ${t.plus7CalendarDays}`,
+        id: 'hr-other',
+        title: 'Pozostałe (okres próbny i po wdrożeniu)',
+        deadlineLabel: `do ${t.targetContractBeforeProbationEnd}`,
         tasks: [
           {
-            id: 'hr-7',
-            title: 'Zgłoszenie do ubezpieczeń społecznych i zdrowotnego (ZUS ZUA)',
+            id: 'hr-19',
+            title: 'Podpisanie docelowej umowy o pracę',
             description:
-              'Wysłanie formularza ZUS ZUA przez Płatnika/PUE ZUS z kodem tytułu ubezpieczenia 01 10 xx w ustawowym, nieprzekraczalnym terminie 7 dni od daty powstania obowiązku.',
-            owner: 'Kadry i Płace',
-            dueDate: t.plus7CalendarDays,
-            legalRef: 'art. 36 ust. 4 ustawy o SUS',
-          },
-          {
-            id: 'hr-8',
-            title: 'Przekazanie informacji o warunkach zatrudnienia',
-            description:
-              'Wydanie pisemnej lub elektronicznej informacji o normach czasu pracy, wymiarze urlopu, terminach wypłaty wynagrodzenia, polityce szkoleń i instytucjach zabezpieczenia społecznego.',
-            owner: 'Kadry',
-            dueDate: t.plus7CalendarDays,
-            legalRef: 'art. 29 § 3 KP',
-          },
-          {
-            id: 'hr-9',
-            title: 'Założenie teczki akt osobowych (części A i B)',
-            description:
-              'Kompletowanie i zindeksowanie dokumentów rekrutacyjnych (część A) oraz dokumentów związanych z nawiązaniem stosunku pracy (część B), w tym karty szkolenia BHP i orzeczenia lekarskiego.',
-            owner: 'Kadry',
-            dueDate: t.plus7CalendarDays,
-            legalRef: 'Rozp. MRPiPS ws. dokumentacji pracowniczej',
-          },
-        ],
-      },
-      {
-        id: 'hr-day30',
-        title: 'Do 30 dni',
-        deadlineLabel: `do ${t.plus30CalendarDays}`,
-        tasks: [
-          {
-            id: 'hr-10',
-            title: 'Weryfikacja PPK oraz dofinansowania okularów korekcyjnych',
-            description:
-              'Przekazanie informacji o zasadach PPK (zapis automatyczny po 3 miesiącach lub wcześniejszy wniosek) oraz procedury refundacji okularów/soczewek korekcyjnych przy zaleceniu lekarza medycyny pracy.',
-            owner: 'Kadry i Płace',
-            dueDate: t.plus30CalendarDays,
-            legalRef: 'Ustawa o PPK / Rozp. BHP monitory',
-          },
-          {
-            id: 'hr-11',
-            title: 'Pierwsze rozliczenie czasu pracy i weryfikacja listy płac',
-            description:
-              'Sprawdzenie poprawności naliczenia pierwszego wynagrodzenia, ryczałtu za pracę zdalną w trybie hybrydowym, zastosowania PIT-2 oraz salda urlopowego w systemie kadrowym.',
-            owner: 'Kadry i Płace',
-            dueDate: t.plus30CalendarDays,
+              'Przegląd okresu próbnego z Markiem, przygotowanie i podpisanie docelowej umowy o pracę (na czas określony lub nieokreślony) z odpowiednim wyprzedzeniem.',
+            owner: 'Kadry / Marek',
+            dueDate: t.targetContractBeforeProbationEnd,
+            deadlineRule: 'na 3 tyg. przed końcem okresu próbnego',
+            legalRef: 'art. 25 KP',
           },
         ],
       },
@@ -204,63 +310,120 @@ export function createDefaultAnnaPackage(startDateIso?: string): OnboardingPacka
     itStages: [
       {
         id: 'it-pre',
-        title: 'Przygotowanie przed startem',
-        deadlineLabel: `do ${t.preboarding3WorkDaysBefore}`,
+        title: 'Przed zatrudnieniem',
+        deadlineLabel: `${t.minus1Month} – ${t.minus3WorkDays}`,
         tasks: [
           {
             id: 'it-1',
-            title: 'Konto służbowe, poczta e-mail i komunikator z MFA',
+            title: 'Zamówienie komputera',
             description:
-              'Utworzenie konta w domenie firmowej (Google Workspace / Microsoft 365), dodanie do grup działu Kadr i Płac oraz wymuszenie uwierzytelniania dwuskładnikowego (MFA).',
+              'Zamówienie laptopa z zasilaczem i niezbędnymi akcesoriami (zewnętrzny monitor dla pracy >4h) z szyfrowaniem dysku i konfiguracją VPN do pracy hybrydowej.',
             owner: 'IT',
-            dueDate: t.preboarding5WorkDaysBefore,
+            dueDate: t.minus1Month,
+            deadlineRule: 'na miesiąc przed rozpoczęciem pracy',
           },
           {
             id: 'it-2',
-            title: 'Konfiguracja laptopa z szyfrowaniem dysku i VPN',
+            title: 'Zamówienie numeru telefonu i aparatu komórkowego',
             description:
-              'Przygotowanie laptopa służbowego z zaszyfrowanym dyskiem (BitLocker/FileVault), klientem VPN do bezpiecznej pracy zdalnej oraz pakietem biurowym z obsługą arkuszy kalkulacyjnych.',
-            owner: 'IT',
-            dueDate: t.preboarding3WorkDaysBefore,
+              'Zamówienie służbowego telefonu komórkowego, karty SIM i ładowarki u operatora oraz aktywacja taryfy firmowej.',
+            owner: 'IT / Administracja',
+            dueDate: t.minus1Month,
+            deadlineRule: 'na miesiąc przed rozpoczęciem pracy',
           },
           {
             id: 'it-3',
-            title: 'Nadanie uprawnień do systemu kadrowo-płacowego i PUE ZUS',
+            title: 'Zamówienie konta mailowego i dostępu do sieci',
             description:
-              'Założenie konta z rolą specjalisty w systemie kadrowo-płacowym (np. enova365 / Comarch Optima / Teta), systemie wniosków urlopowych oraz przygotowanie pełnomocnictwa PUE ZUS (ZUS PEL).',
-            owner: 'IT / Marek',
-            dueDate: t.preboarding1WorkDayBefore,
+              'Założenie konta w domenie firmowej, dostępu do sieci wewnętrznej/VPN, uwierzytelniania MFA oraz podstawowych skrzynek działu Kadr i Płac.',
+            owner: 'IT',
+            dueDate: t.minus5Days,
+            deadlineRule: 'maks na 5 dni przed rozpoczęciem pracy',
           },
           {
             id: 'it-4',
-            title: 'Przygotowanie biurka w biurze i karty dostępu',
+            title: 'Przydzielenie numeru wewnętrznego',
             description:
-              'Wyznaczenie stanowiska dla dni stacjonarnych (zewnętrzny monitor, podkładka, ergonomiczne krzesło), wyrobienie karty dostępu do biura oraz strefy archiwum akt osobowych.',
+              'Konfiguracja stacjonarnego lub wirtualnego numeru wewnętrznego w centrali telefonicznej i wpisanie Anny do książki kontaktów.',
+            owner: 'IT / Administracja',
+            dueDate: t.minus5Days,
+            deadlineRule: 'maks na 5 dni przed rozpoczęciem pracy',
+          },
+          {
+            id: 'it-5',
+            title: 'Zamówienie wizytówek i karty wejściowej',
+            description:
+              'Zlecenie druku wizytówek służbowych oraz wyrobienie imiennej karty wejściowej z uprawnieniami do strefy biurowej i archiwum kadrowego.',
             owner: 'Administracja',
-            dueDate: t.preboarding1WorkDayBefore,
+            dueDate: t.minus5Days,
+            deadlineRule: 'maks na 5 dni przed rozpoczęciem pracy',
+          },
+          {
+            id: 'it-6',
+            title: 'Przygotowanie miejsca pracy dla nowego pracownika',
+            description:
+              'Kompletne przygotowanie stanowiska w biurze dla dni stacjonarnych z uwzględnieniem ergonomii:',
+            owner: 'Administracja',
+            dueDate: t.minus3WorkDays,
+            deadlineRule: 'maks na 3 dni robocze przed rozpoczęciem pracy',
+            subItems: [
+              'Biurko (z monitorem do pracy >4h)',
+              'Kontener zamykany na klucz (bezpieczeństwo dokumentów RODO)',
+              'Krzesło ergonomiczne',
+              'Telefon',
+              'Miejsce parkingowe (jeśli przydzielone)',
+            ],
+          },
+          {
+            id: 'it-7',
+            title: 'Przygotowanie narzędzi pracy',
+            description:
+              'Skompletowanie pełnego zestawu narzędzi gotowych do wydania w 1. dniu pracy wraz z protokołem przekazania:',
+            owner: 'IT / Administracja',
+            dueDate: t.minus3WorkDays,
+            deadlineRule: 'min na 3 dni robocze przed rozpoczęciem pracy',
+            subItems: [
+              'Telefon komórkowy z kartą SIM',
+              'Ładowarka do telefonu komórkowego',
+              'Karta parkingowa (jeśli dotyczy)',
+              'Karty taksówkowe (jeśli przysługują na stanowisku)',
+              'Karta wejściowa',
+              'Laptop z zasilaczem',
+              'Klucz do pokoju / kontenera',
+              'Wizytówki',
+            ],
           },
         ],
       },
       {
         id: 'it-day1',
-        title: '1. dzień — przekazanie i konfiguracja',
+        title: 'Pierwszy dzień pracy',
         deadlineLabel: t.startDateFormatted,
         tasks: [
           {
-            id: 'it-5',
-            title: 'Wydanie sprzętu służbowego i podpisanie protokołu powierzenia',
+            id: 'it-8',
+            title: 'Odbiór narzędzi pracy',
             description:
-              'Przekazanie laptopa, zasilacza, słuchawek i karty dostępu wraz z obustronnym podpisaniem protokołu zdawczo-odbiorczego z numerami seryjnymi.',
+              'Wydanie Annie przygotowanego kompletu narzędzi pracy (laptop, telefon, karta wejściowa, klucz, wizytówki), podpisanie protokołu powierzenia mienia oraz pierwsze logowanie i test VPN.',
             owner: 'IT / Administracja',
             dueDate: t.startDateFormatted,
+            deadlineRule: 'dzień pierwszy',
           },
+        ],
+      },
+      {
+        id: 'it-other',
+        title: 'Pozostałe (w ramach procedur)',
+        deadlineLabel: 'w ramach procedur',
+        tasks: [
           {
-            id: 'it-6',
-            title: 'Test logowania VPN, menedżera haseł i szyfrowanego obiegu dokumentów',
+            id: 'it-9',
+            title: 'Przydzielenie dostępów do systemów specjalistycznych',
             description:
-              'Pierwsze logowanie przy wsparciu IT: sprawdzenie połączenia VPN przed pierwszym dniem pracy zdalnej, konfiguracja menedżera haseł oraz bezpiecznego wysyłania pasków płacowych.',
-            owner: 'IT',
-            dueDate: t.startDateFormatted,
+              'Nadanie docelowych uprawnień w systemie kadrowo-płacowym (np. enova365 / Comarch Optima), systemie wniosków urlopowych, pełnomocnictwie PUE ZUS oraz repozytorium dokumentów zgodnie z procedurą RODO.',
+            owner: 'IT / Marek',
+            dueDate: t.plus7CalendarDays,
+            deadlineRule: 'w ramach procedur',
           },
         ],
       },
@@ -269,52 +432,52 @@ export function createDefaultAnnaPackage(startDateIso?: string): OnboardingPacka
       {
         dayNumber: 1,
         dateLabel: t.weekOneDates[0],
-        focus: 'Formalności, sprzęt i pierwsze spotkanie z zespołem',
+        focus: 'Formalności kadrowe, odbiór narzędzi pracy i szkolenie BHP',
         activities: [
-          { timeSlot: '09:00 – 10:00', title: 'Powitanie w biurze, podpisanie dokumentów kadrowych i odbiór karty dostępu', lead: 'Kadry' },
-          { timeSlot: '10:00 – 11:30', title: 'Odbiór laptopa, pierwsze logowanie, konfiguracja MFA i VPN', lead: 'IT' },
-          { timeSlot: '11:30 – 13:00', title: 'Szkolenie wstępne BHP (ogólne i stanowiskowe) oraz zasady RODO w dziale', lead: 'BHP / Marek' },
-          { timeSlot: '14:00 – 15:30', title: 'Rozmowa wprowadzająca z przełożonym: zakres odpowiedzialności, kalendarz płacowy i przedstawienie Buddy’ego', lead: 'Marek' },
+          { timeSlot: '09:00 – 10:00', title: 'Powitanie, podpisanie umowy o pracę, kompletowanie dokumentów do teczki osobowej i zgłoszenie do payrollu', lead: 'Kadry' },
+          { timeSlot: '10:00 – 11:30', title: 'Odbiór narzędzi pracy (laptop, telefon z SIM, karta wejściowa, klucz), konfiguracja konta, MFA i VPN', lead: 'IT / Administracja' },
+          { timeSlot: '11:30 – 13:00', title: 'Szkolenie wstępne BHP (ogólne i stanowiskowe) oraz omówienie upoważnienia RODO', lead: 'BHP / Marek' },
+          { timeSlot: '14:00 – 15:30', title: 'Rozmowa wprowadzająca z przełożonym: omówienie Manuala, planu Induction i przedstawienie zespołu', lead: 'Marek' },
         ],
       },
       {
         dayNumber: 2,
         dateLabel: t.weekOneDates[1],
-        focus: 'Architektura procesów kadrowych i system kadrowo-płacowy',
+        focus: 'Struktura teczek osobowych i system kadrowo-płacowy',
         activities: [
-          { timeSlot: '09:30 – 11:30', title: 'Przegląd struktury akt osobowych, wzorów umów i procedury zatrudniania', lead: 'Buddy' },
-          { timeSlot: '12:00 – 14:00', title: 'Wprowadzenie do systemu kadrowo-płacowego: kartoteki pracowników, absencje, limity urlopowe', lead: 'Buddy' },
-          { timeSlot: '14:30 – 16:00', title: 'Samodzielne przejrzenie regulaminu pracy, regulaminu wynagradzania i polityki pracy zdalnej', lead: 'Anna' },
+          { timeSlot: '09:30 – 11:30', title: 'Przegląd procedur działu (Manual), wzorów umów, listów intencyjnych i obiegu dokumentów', lead: 'Buddy' },
+          { timeSlot: '12:00 – 14:00', title: 'Wprowadzenie do systemu kadrowo-płacowego: kartoteki, limity urlopowe, absencje', lead: 'Buddy' },
+          { timeSlot: '14:30 – 16:00', title: 'Samodzielna lektura regulaminu pracy, wynagradzania oraz polityki benefitów (opieka medyczna)', lead: 'Anna' },
         ],
       },
       {
         dayNumber: 3,
         dateLabel: t.weekOneDates[2],
-        focus: 'Ewidencja czasu pracy, ZUS i obieg wniosków',
+        focus: 'Współpraca z firmą payrollową, ZUS i ewidencja czasu pracy',
         activities: [
-          { timeSlot: '09:30 – 11:30', title: 'Obsługa zwolnień lekarskich (e-ZLA na PUE ZUS), wniosków urlopowych i nadgodzin', lead: 'Buddy' },
-          { timeSlot: '12:00 – 13:30', title: 'Spotkanie z działem księgowości: harmonogram księgowania list płac i rozliczeń ZUS/US', lead: 'Główny Księgowy' },
-          { timeSlot: '14:00 – 16:00', title: 'Praca w parze: przygotowanie testowego kompletu dokumentów dla nowego zatrudnienia', lead: 'Buddy' },
+          { timeSlot: '09:30 – 11:30', title: 'Obieg dokumentów do firmy payrollowej, terminy zamknięcia miesiąca i zgłoszenia ZUS ZUA/ZWUA', lead: 'Buddy' },
+          { timeSlot: '12:00 – 13:30', title: 'Spotkanie z działem księgowości i wprowadzenie w ramach programu Induction', lead: 'Główny Księgowy' },
+          { timeSlot: '14:00 – 16:00', title: 'Ćwiczenie praktyczne: przygotowanie wzorcowego pakietu zatrudnienia dla nowego pracownika', lead: 'Buddy' },
         ],
       },
       {
         dayNumber: 4,
         dateLabel: t.weekOneDates[3],
-        focus: 'Pierwszy dzień w trybie zdalnym i naliczanie płac',
+        focus: 'Pierwszy dzień w trybie zdalnym i obsługa świadczeń',
         activities: [
-          { timeSlot: '09:00 – 09:30', title: 'Test pracy zdalnej (VPN, komunikator) i krótka synchronizacja z zespołem', lead: 'Marek' },
-          { timeSlot: '10:00 – 12:30', title: 'Omówienie składników płacowych, premii, PPK, potrąceń oraz świadczeń z ZFŚS / benefitów', lead: 'Buddy' },
-          { timeSlot: '13:30 – 15:30', title: 'Analiza kalendarza rozliczeń miesięcznych (DRA, PIT-4R, GUS, PFRON)', lead: 'Anna' },
+          { timeSlot: '09:00 – 09:30', title: 'Test pracy zdalnej (VPN, numer wewnętrzny, komunikator) i poranna synchronizacja', lead: 'Marek' },
+          { timeSlot: '10:00 – 12:30', title: 'Proces rejestracji w prywatnej opiece medycznej, PPK oraz obsługa e-ZLA na PUE ZUS', lead: 'Buddy' },
+          { timeSlot: '13:30 – 15:30', title: 'Analiza kalendarza rozliczeń miesięcznych i terminów umów na okres próbny', lead: 'Anna' },
         ],
       },
       {
         dayNumber: 5,
         dateLabel: t.weekOneDates[4],
-        focus: 'Pierwsze samodzielne zadania i podsumowanie tygodnia',
+        focus: 'Pierwsze bieżące sprawy i podsumowanie tygodnia',
         activities: [
-          { timeSlot: '09:30 – 11:30', title: 'Samodzielna weryfikacja bieżących zaświadczeń o zatrudnieniu i aktualizacji danych pracowników (pod opieką Buddy’ego)', lead: 'Anna / Buddy' },
-          { timeSlot: '12:00 – 13:30', title: 'Przegląd najczęstszych pytań pracowników na skrzynce kadrowej i standardów odpowiedzi', lead: 'Buddy' },
-          { timeSlot: '14:30 – 15:30', title: 'Podsumowanie 1. tygodnia 1:1 z Markiem: pytania, brakujące dostępy i priorytety na kolejne 3 tygodnie', lead: 'Marek' },
+          { timeSlot: '09:30 – 11:30', title: 'Samodzielne przygotowanie zaświadczeń i aktualizacji danych kadrowych (weryfikacja z Buddym)', lead: 'Anna / Buddy' },
+          { timeSlot: '12:00 – 13:30', title: 'Przegląd brakujących dostępów w ramach procedur i pytań do programu Induction', lead: 'Buddy' },
+          { timeSlot: '14:30 – 15:30', title: 'Podsumowanie 1. tygodnia 1:1 z Markiem: feedback i plan na kolejne 3 tygodnie', lead: 'Marek' },
         ],
       },
     ],
@@ -322,81 +485,102 @@ export function createDefaultAnnaPackage(startDateIso?: string): OnboardingPacka
       {
         period: '30 dni',
         targetDate: t.plus30CalendarDays,
-        headline: 'Opanowanie bieżącej obsługi kadrowej i narzędzi',
+        headline: 'Ukończenie Induction i opanowanie bieżącej obsługi kadrowej',
         milestones: [
-          'Samodzielna obsługa dokumentacji zatrudnienia i zwolnień (umowy, aneksy, świadectwa pracy) w uzgodnieniu z Buddym.',
-          'Bieżące prowadzenie ewidencji czasu pracy, absencji (e-ZLA, urlopy) i pilnowanie terminów badań lekarskich oraz szkoleń BHP.',
-          'Udział w pełnym cyklu zamknięcia pierwszego miesiąca płacowego w roli obserwatora i wsparcia weryfikacyjnego.',
+          'Zakończenie pełnego cyklu szkoleń Induction i znajomość Manuala oraz procedur działu.',
+          'Samodzielne zakładanie teczek osobowych, wystawianie skierowań na badania i przekazywanie danych do firmy payrollowej.',
+          'Udział w pełnym miesięcznym cyklu zamknięcia listy płac i rejestracji w prywatnej opiece medycznej do 20. dnia miesiąca.',
         ],
-        successMetric: 'Kompletna obsługa min. 10 bieżących spraw pracowniczych bez błędów formalnych oraz znajomość kalendarza kadrowo-płacowego.',
+        successMetric: 'Bezbłędna obsługa min. 10 spraw kadrowych i ukończone szkolenie Induction w pierwszym miesiącu.',
       },
       {
         period: '60 dni',
         targetDate: t.plus60CalendarDays,
-        headline: 'Samodzielne naliczanie list płac i rozliczenia ZUS/US',
+        headline: 'Samodzielne rozliczenia płacowe, ZUS i terminy umów',
         milestones: [
-          'Samodzielne przygotowanie listy płac dla przypisanej grupy pracowników (UoP oraz umowy cywilnoprawne) do akceptacji przełożonego.',
-          'Przygotowanie i weryfikacja dokumentów rozliczeniowych ZUS (DRA/RCA/RSA), plików PPK oraz raportów do księgowości.',
-          'Bieżące odpowiadanie na zapytania pracowników i menedżerów w zakresie prawa pracy i rozliczeń w uzgodnionym SLA.',
+          'Samodzielne przygotowywanie wsadu płacowego i weryfikacja list naliczonych przez firmę payrollową.',
+          'Pilnowanie ustawowych terminów ZUS (7 dni), badań okresowych, szkoleń BHP oraz umów terminowych.',
+          'Bieżące wsparcie pracowników i menedżerów w pytaniach z zakresu Kodeksu pracy i benefitów.',
         ],
-        successMetric: 'Terminowe i bezbłędne naliczenie pełnego cyklu płacowego zatwierdzone przez Marka przy pierwszym przeglądzie.',
+        successMetric: 'Terminowe zamknięcie cyklu płacowego i 100% zgodność dokumentacji w teczkach osobowych.',
       },
       {
         period: '90 dni',
         targetDate: t.plus90CalendarDays,
-        headline: 'Pełna samodzielność procesowa i usprawnienia w dziale',
+        headline: 'Pełna samodzielność i przejście na umowę docelową',
         milestones: [
-          'Pełna odpowiedzialność za przypisany obszar kadrowo-płacowy, w tym terminowość zgłoszeń ZUS i kompletność akt osobowych.',
-          'Przeprowadzenie wewnętrznego przeglądu wybranych teczek osobowych i aktualizacja przynajmniej jednego wzoru dokumentu lub instrukcji.',
-          'Podsumowanie okresu próbnego z Markiem i ustalenie celów rozwojowych (np. zmiany w przepisach prawa pracy i podatków).',
+          'Przegląd okresu próbnego z Markiem i podpisanie docelowej umowy o pracę (najpóźniej 3 tygodnie przed końcem okresu próbnego, tj. ' +
+            t.targetContractBeforeProbationEnd +
+            ').',
+          'Pełna odpowiedzialność za przypisaną grupę pracowników od pre-onboardingu po rozliczenia miesięczne.',
+          'Zaproponowanie i wdrożenie przynajmniej jednego usprawnienia w formularzach lub Manualu wdrożeniowym.',
         ],
-        successMetric: 'Pozytywna ocena okresu próbnego, 100% terminowość deklaracji ustawowych oraz wdrożenie min. jednego usprawnienia dokumentacyjnego.',
+        successMetric: 'Pozytywna ocena okresu próbnego, podpisanie umowy docelowej i brak zaległości formalnych.',
       },
     ],
     messages: {
       welcomeEmail: {
-        title: 'Mail powitalny dla nowego pracownika',
-        sendDateLabel: `Wyślij ${t.preboarding3WorkDaysBefore} (3 dni robocze przed startem)`,
+        title: 'E-mail w ramach pre-onboardingu dla nowej osoby',
+        sendDateLabel: `Wyślij ${t.offerPlus1Day} (1 dzień po akceptacji listu intencyjnego)`,
         recipientLabel: 'Do: Anna (prywatny adres e-mail)',
-        subject: `Witamy na pokładzie — plan Twojego 1. dnia (${t.startDateFormatted})`,
+        subject: `Witamy na pokładzie — kolejne kroki przed startem (${t.startDateFormatted})`,
         body: `Cześć Anno,
 
-już wkrótce zaczynamy współpracę — czekamy na Ciebie w biurze w ${t.startDateFull} o godzinie 9:00.
+bardzo się cieszymy, że przyjęłaś ofertę i już ${t.startDateFull} dołączysz do Działu Kadr i Płac. Przesyłam krótki plan kroków na najbliższe dni, żeby wszystko przed 1. dniem pracy przebiegło spokojnie i sprawnie:
 
-Najważniejsze informacje na start:
-• Miejsce spotkania: nasze biuro (recepcja na parterze) — przy wejściu odbierze Cię Marek, Twój przełożony.
-• Co warto zabrać 1. dnia: dowód osobisty do wglądu przy podpisaniu umowy, oryginał orzeczenia od lekarza medycyny pracy (jeśli nie dostarczyłaś go wcześniej) oraz numer rachunku bankowego do wypłaty wynagrodzenia.
-• Plan pierwszych godzin: zaczniemy od spokojnego dopełnienia formalności kadrowych i odbioru laptopa w IT, następnie przejdziesz szkolenie wstępne BHP, a po krótkiej przerwie porozmawiasz z Markiem o planie wdrożenia na pierwszy tydzień.
-• Praca hybrydowa: pierwsze 3 dni zaplanowaliśmy w biurze, żeby wygodnie poznać zespół i skonfigurować sprzęt, a czwartek będzie pierwszym dniem pracy zdalnej.
+1. Formularze i badania lekarskie (w załączniku):
+• Przesyłam formularze do wypełnienia (kwestionariusz osobowy, formularz do prywatnej opieki medycznej oraz PIT-2) — prosimy o odesłanie danych do rejestracji w opiece medycznej najpóźniej do ${t.medicalCare20thPrevMonth}.
+• W załączniku znajdziesz także skierowanie na wstępne badania lekarskie (uwzględniające pracę przy monitorze >4h). Oryginał orzeczenia zabierz ze sobą 1. dnia pracy.
 
-Jeśli masz jakiekolwiek pytania przed startem lub potrzebujesz wsparcia w sprawach organizacyjnych, po prostu odpisz na tę wiadomość albo zadzwoń.
+2. Projekt umowy i welcome pack:
+• Do ${t.offerPlus3To5Days} wyślemy Ci do wglądu projekt umowy o pracę, abyś mogła spokojnie się z nim zapoznać przed podpisaniem.
+• Dziś nadajemy także Twój welcome pack — daj znać, czy adres do doręczenia pozostaje bez zmian.
 
-Do zobaczenia ${t.startDateFormatted}!
+3. Pierwszy dzień pracy (${t.startDateFormatted}, godz. 9:00):
+• Czekamy na Ciebie w biurze (recepcja na parterze) — odbierze Cię Marek.
+• Prosimy o zabranie dokumentów do teczki osobowej: dowodu osobistego do wglądu, orzeczenia lekarskiego, kopii dyplomu oraz świadectw pracy.
+• Na miejscu podpiszemy umowę, odbierzesz przygotowane narzędzia pracy (laptop, telefon, kartę wejściową) i przejdziesz szkolenie BHP.
+
+Na kilka dni przed startem (${t.minus3Days}) prześlemy Ci jeszcze do akceptacji krótki komunikat powitalny dla zespołu. W razie pytań jestem do Twojej dyspozycji.
 
 Pozdrawiam serdecznie,
 Zespół HR`,
       },
+      teamAnnouncement: {
+        title: 'Komunikat o nowym pracowniku (do konsultacji i wysyłki do załogi)',
+        sendDateLabel: `Skonsultuj do ${t.minus3Days} · Wyślij załodze do ${t.minus3WorkDays}`,
+        recipientLabel: 'Najpierw: Anna (akceptacja) · Następnie: Zespół / Cała firma',
+        subject: `Od ${t.startDateFormatted} dołącza do nas Anna — Dział Kadr i Płac`,
+        body: `Cześć wszystkim,
+
+miło nam poinformować, że już ${t.startDateFormatted} do naszego zespołu dołączy Anna, która obejmie stanowisko Specjalisty ds. Kadr i Płac w dziale zarządzanym przez Marka.
+
+Anna będzie wspierać nas w bieżącej obsłudze kadrowo-płacowej, przygotowywaniu dokumentacji pracowniczej, współpracy z firmą payrollową oraz sprawach związanych z benefitami i czasem pracy. Będzie pracować w trybie hybrydowym, a jej biurko znajdziecie w strefie Działu Kadr i Płac.
+
+W pierwszym tygodniu Anna będzie poznawać firmę w ramach planu Induction — przywitajmy ją serdecznie i dajmy znać, gdzie znajdzie dobrą kawę!
+
+Do zobaczenia,
+Zespół HR`,
+      },
       managerBrief: {
         title: 'Brief organizacyjny dla menedżera i Buddy’ego',
-        sendDateLabel: `Wyślij ${t.preboarding5WorkDaysBefore} (5 dni roboczych przed startem)`,
+        sendDateLabel: `Wyślij ${t.minus5Days} (maks na 5 dni przed rozpoczęciem pracy)`,
         recipientLabel: 'Do: Marek (przełożony) i wyznaczony Buddy',
-        subject: `Przygotowania do startu Anny (Specjalista ds. Kadr i Płac) — ${t.startDateFormatted}`,
+        subject: `Checklist przed startem Anny (Specjalista ds. Kadr i Płac) — ${t.startDateFormatted}`,
         body: `Cześć Marku,
 
-za kilka dni (${t.startDateFormatted}) do Działu Kadr i Płac dołącza Anna na stanowisko Specjalisty ds. Kadr i Płac (umowa o pracę, tryb hybrydowy). Poniżej krótka lista rzeczy, które warto dopiąć przed jej przyjściem:
+zbliża się start Anny (${t.startDateFormatted}) w Dziale Kadr i Płac. Poniżej lista rzeczy do dopięcia po stronie biznesowej przed 1. dniem pracy:
 
-Do zrobienia przed ${t.startDateFormatted}:
-1. Potwierdź z IT zakres uprawnień dla Anny w systemie kadrowo-płacowym oraz przygotuj wniosek o pełnomocnictwo PUE ZUS.
-2. Wyślij Annie w kalendarzu zaproszenia na kluczowe spotkania z 1. tygodnia (m.in. rozmowa startowa 1. dnia o 14:00, wprowadzenie z Buddym i podsumowanie tygodnia w piątek).
-3. Przygotuj krótką listę 2–3 bezpiecznych, pierwszych spraw kadrowych do wspólnego przejścia z Buddym w 2. połowie pierwszego tygodnia.
-4. Pamiętaj o przeprowadzeniu instruktażu stanowiskowego BHP 1. dnia — Kadry przekażą gotową kartę do podpisu.
+Do zrobienia do ${t.minus5Days} (5 dni przed startem):
+1. Potwierdź ostateczny plan Induction na pierwszy miesiąc oraz zaktualizuj Manual wdrożeniowy działu.
+2. Zgłoś do IT docelową listę dostępów specjalistycznych (system kadrowo-płacowy, PUE ZUS), które zostaną nadane w ramach procedur.
+3. Sprawdź, czy masz w kalendarzu czas na instruktaż stanowiskowy BHP w 1. dniu pracy (szkolenie ogólne jest już umówione przez HR).
 
-Rola Buddy’ego w 1. tygodniu:
-• Pomoc w poznaniu zespołu i codziennych zwyczajów (w tym zasad pracy hybrydowej).
-• Przeprowadzenie przez strukturę akt osobowych, obieg wniosków i kalendarz zamknięcia miesiąca.
-• Codzienne krótkie 15-minutowe sprawdzenie, czy wszystko jest jasne i czy nie brakuje dostępów.
+Do zrobienia do ${t.minus3WorkDays} (3 dni robocze przed startem):
+• Potwierdź z Administracją gotowość miejsca pracy (biurko, kontener zamykany na klucz, krzesło, telefon) oraz kompletu narzędzi pracy.
+• Wyślij Annie w kalendarzu zaproszenia na spotkania z 1. tygodnia i przedstaw jej wyznaczonego Buddy’ego.
 
-W załączniku / w aplikacji dostępny jest pełny harmonogram 1. tygodnia oraz cele na 30-60-90 dni. Daj znać, jeśli chcesz wprowadzić w nim poprawki przed startem.
+W aplikacji znajdziesz pełny harmonogram 1. tygodnia, cele na 30–60–90 dni oraz przypomnienie o przeglądzie przed podpisaniem docelowej umowy o pracę (${t.targetContractBeforeProbationEnd}).
 
 Pozdrawiam,
 Zespół HR`,

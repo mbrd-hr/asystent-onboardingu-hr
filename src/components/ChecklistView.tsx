@@ -157,8 +157,26 @@ export function ChecklistView({
                               {task.description}
                             </p>
 
+                            {task.subItems && task.subItems.length > 0 && (
+                              <ol
+                                className={`mt-2 pl-4 list-decimal grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-xs leading-snug ${
+                                  checked ? 'text-[#8C95A6]' : 'text-[#2D3542]'
+                                }`}
+                              >
+                                {task.subItems.map((sub, idx) => (
+                                  <li key={idx}>{sub}</li>
+                                ))}
+                              </ol>
+                            )}
+
                             <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#647082]">
                               <span>Odpowiedzialny: {task.owner}</span>
+                              {task.deadlineRule && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>Zasada: {task.deadlineRule}</span>
+                                </>
+                              )}
                               {task.legalRef && (
                                 <>
                                   <span aria-hidden="true">·</span>

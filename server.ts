@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, Type } from '@google/genai';
-import { calculateOnboardingTimeline } from './src/lib/dates.ts';
+import { calculateOnboardingTimeline, getTodayIso } from './src/lib/dates.ts';
 import type { OnboardingBrief } from './src/types/onboarding.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -33,22 +33,31 @@ const checklistTaskSchema = {
   type: Type.OBJECT,
   properties: {
     id: { type: Type.STRING, description: 'Krótki unikalny identyfikator zadania, np. hr-1 lub it-1.' },
-    title: { type: Type.STRING, description: 'Zwięzły, konkretny tytuł zadania po polsku.' },
+    title: { type: Type.STRING, description: 'Zwięzły, konkretny tytuł czynności po polsku.' },
     description: {
       type: Type.STRING,
-      description: 'Konkretna instrukcja co przygotować lub zrobić, bez ogólników.',
+      description: 'Konkretna instrukcja wykonania dopasowana do formy zatrudnienia, trybu pracy i stanowiska.',
     },
     owner: {
       type: Type.STRING,
-      description: 'Odpowiedzialna rola lub dział, np. Kadry, IT, Administracja, BHP, Przełożony.',
+      description: 'Osoba lub dział odpowiedzialny, np. HR, Kadry, IT, Administracja, BHP, Przełożony, Flota.',
     },
     dueDate: {
       type: Type.STRING,
-      description: 'Dokładna data w formacie DD.MM.RRRR dopasowana do podanego kalendarza.',
+      description: 'Dokładna wyliczona data z kalendarza (DD.MM.RRRR lub zakres dat / określenie z procedury).',
+    },
+    deadlineRule: {
+      type: Type.STRING,
+      description: 'Reguła terminowa z checklisty (np. 1 dzień po akceptacji listu intencyjnego, na miesiąc przed startem, dzień pierwszy).',
     },
     legalRef: {
       type: Type.STRING,
-      description: 'Opcjonalna podstawa prawna lub formularz (np. art. 229 KP, ZUS ZUA, PIT-2, art. 28 RODO).',
+      description: 'Opcjonalna podstawa prawna lub formularz (np. art. 229 KP, ZUS ZUA, art. 29 § 3 KP, art. 28 RODO).',
+    },
+    subItems: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: 'Opcjonalna numerowana podlista elementów (np. składniki teczki osobowej, miejsca pracy lub narzędzi pracy).',
     },
   },
   required: ['id', 'title', 'description', 'owner', 'dueDate'],
@@ -59,7 +68,7 @@ const checklistStageSchema = {
   properties: {
     id: { type: Type.STRING },
     title: { type: Type.STRING },
-    deadlineLabel: { type: Type.STRING, description: 'Np. do 04.12.2026 albo 07.12.2026.' },
+    deadlineLabel: { type: Type.STRING, description: 'Np. 18.12.2026 – 14.01.2027 albo 17.01.2027.' },
     tasks: {
       type: Type.ARRAY,
       items: checklistTaskSchema,
@@ -68,24 +77,36 @@ const checklistStageSchema = {
   required: ['id', 'title', 'deadlineLabel', 'tasks'],
 };
 
+const messageTemplateSchema = {
+  type: Type.OBJECT,
+  properties: {
+    title: { type: Type.STRING },
+    sendDateLabel: { type: Type.STRING },
+    recipientLabel: { type: Type.STRING },
+    subject: { type: Type.STRING },
+    body: { type: Type.STRING },
+  },
+  required: ['title', 'sendDateLabel', 'recipientLabel', 'subject', 'body'],
+};
+
 const onboardingResponseSchema = {
   type: Type.OBJECT,
   properties: {
     summary: {
       type: Type.STRING,
       description:
-        'Krótkie 2-zdaniowe podsumowanie pakietu onboardingowego uwzględniające formę zatrudnienia, tryb pracy i kluczowe warunki.',
+        'Krótkie 2-zdaniowe podsumowanie pakietu onboardingowego opartego na 3 etapach (Przed zatrudnieniem, Pierwszy dzień pracy, Pozostałe).',
     },
     hrStages: {
       type: Type.ARRAY,
       description:
-        'Dokładnie 4 etapy kadrowe: "Przed 1. dniem", "1. dzień pracy", "Do 7 dni od startu", "Do 30 dni". Łącznie 10–13 konkretnych zadań.',
+        'Dokładnie 3 etapy: "Przed zatrudnieniem", "Pierwszy dzień pracy", "Pozostałe (okres próbny i po wdrożeniu)".',
       items: checklistStageSchema,
     },
     itStages: {
       type: Type.ARRAY,
       description:
-        'Dokładnie 2 etapy: "Przygotowanie przed startem" oraz "1. dzień — przekazanie i konfiguracja". Łącznie 5–7 konkretnych zadań.',
+        'Dokładnie 3 etapy: "Przed zatrudnieniem", "Pierwszy dzień pracy", "Pozostałe (w ramach procedur)".',
       items: checklistStageSchema,
     },
     weekOnePlan: {
@@ -134,44 +155,26 @@ const onboardingResponseSchema = {
     messages: {
       type: Type.OBJECT,
       properties: {
-        welcomeEmail: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            sendDateLabel: { type: Type.STRING },
-            recipientLabel: { type: Type.STRING },
-            subject: { type: Type.STRING },
-            body: { type: Type.STRING },
-          },
-          required: ['title', 'sendDateLabel', 'recipientLabel', 'subject', 'body'],
-        },
-        managerBrief: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            sendDateLabel: { type: Type.STRING },
-            recipientLabel: { type: Type.STRING },
-            subject: { type: Type.STRING },
-            body: { type: Type.STRING },
-          },
-          required: ['title', 'sendDateLabel', 'recipientLabel', 'subject', 'body'],
-        },
+        welcomeEmail: messageTemplateSchema,
+        teamAnnouncement: messageTemplateSchema,
+        managerBrief: messageTemplateSchema,
       },
-      required: ['welcomeEmail', 'managerBrief'],
+      required: ['welcomeEmail', 'teamAnnouncement', 'managerBrief'],
     },
   },
   required: ['summary', 'hrStages', 'itStages', 'weekOnePlan', 'goals306090', 'messages'],
 };
 
 function buildPrompt(brief: OnboardingBrief): string {
-  const timeline = calculateOnboardingTimeline(brief.startDate);
+  const t = calculateOnboardingTimeline(brief.startDate, brief.offerAcceptedDate);
 
   const activeConditions: string[] = [];
   if (brief.conditions.monitorOver4h) activeConditions.push('Praca przy monitorze ekranowym >4h dziennie');
-  if (brief.conditions.companyCar) activeConditions.push('Samochód służbowy (kat. B)');
+  if (brief.conditions.companyCar) activeConditions.push('Samochód służbowy (tymczasowy i docelowy + karty paliwowe + polityka samochodowa)');
   if (brief.conditions.gdprAccess) activeConditions.push('Dostęp do danych osobowych (RODO)');
+  if (brief.conditions.companyCreditCard) activeConditions.push('Służbowa karta kredytowa');
 
-  return `Przygotuj kompletny, precyzyjny pakiet onboardingowy po polsku dla nowej osoby w organizacji.
+  return `Przygotuj kompletny, precyzyjny pakiet onboardingowy po polsku oparty ściśle na firmowej "New Hire Check List" (3 etapy: Przed zatrudnieniem, Pierwszy dzień pracy, Pozostałe) dla nowej osoby w organizacji.
 
 DANE BRIEFU (bez danych wrażliwych RODO):
 - Imię nowej osoby: ${brief.firstName}
@@ -180,47 +183,101 @@ DANE BRIEFU (bez danych wrażliwych RODO):
 - Przełożony (Hiring Manager): ${brief.managerName}
 - Forma zatrudnienia: ${brief.contractType}
 - Tryb pracy: ${brief.workMode}
-- Data rozpoczęcia pracy: ${timeline.startDateFormatted} (${timeline.startDateFull})
-- Dodatkowe warunki: ${activeConditions.length > 0 ? activeConditions.join('; ') : 'Brak dodatkowych warunków szczególnych'}
+- Data akceptacji listu intencyjnego / oferty: ${t.offerAcceptedFormatted}
+- Data rozpoczęcia pracy (dzień pierwszy): ${t.startDateFormatted} (${t.startDateFull})
+- Dodatkowe warunki i narzędzia: ${activeConditions.length > 0 ? activeConditions.join('; ') : 'Brak dodatkowych warunków szczególnych'}
 
-WYLICZONE DATY GRANICZNE (UŻYWAJ DOKŁADNIE TYCH DAT, NIE PRZELICZAJ ICH NA NOWO):
-- 10 dni roboczych przed startem: ${timeline.preboarding10WorkDaysBefore}
-- 5 dni roboczych przed startem: ${timeline.preboarding5WorkDaysBefore}
-- 3 dni robocze przed startem (wysyłka maila powitalnego): ${timeline.preboarding3WorkDaysBefore}
-- 1 dzień roboczy przed startem (zamknięcie etapu "Przed 1. dniem"): ${timeline.preboarding1WorkDayBefore}
-- 1. dzień pracy: ${timeline.startDateFormatted}
-- Do 7 dni kalendarzowych od startu (np. ZUS ZUA/ZZA, art. 29 § 3 KP): ${timeline.plus7CalendarDays}
-- Do 30 dni od startu (cel 30 dni): ${timeline.plus30CalendarDays}
-- Do 60 dni od startu (cel 60 dni): ${timeline.plus60CalendarDays}
-- Do 90 dni od startu (cel 90 dni): ${timeline.plus90CalendarDays}
+WYLICZONE DATY GRANICZNE Z CHECKLISTY (UŻYWAJ DOKŁADNIE TYCH DAT, NIE PRZELICZAJ ICH NA NOWO):
+- Akceptacja listu intencyjnego / oferty: ${t.offerAcceptedFormatted}
+- 1 dzień po akceptacji listu intencyjnego: ${t.offerPlus1Day}
+- Maks 3–5 dni po akceptacji oferty: ${t.offerPlus3To5Days}
+- Na miesiąc przed rozpoczęciem pracy: ${t.minus1Month}
+- Maks do 20. dnia miesiąca poprzedzającego zatrudnienie (prywatna opieka medyczna): ${t.medicalCare20thPrevMonth}
+- Na 2 tygodnie przed rozpoczęciem pracy: ${t.minus2Weeks}
+- Maks na 5 dni przed rozpoczęciem pracy: ${t.minus5Days}
+- Maks na 3 dni przed rozpoczęciem pracy: ${t.minus3Days}
+- Maks/min na 3 dni robocze przed rozpoczęciem pracy: ${t.minus3WorkDays}
+- Dzień pierwszy (start pracy): ${t.startDateFormatted}
+- Ustawowy termin ZUS / art. 29 § 3 KP (do 7 dni): ${t.plus7CalendarDays}
+- Pierwszy miesiąc (szkolenie Induction / cel 30 dni): ${t.plus30CalendarDays}
+- Cel 60 dni: ${t.plus60CalendarDays}
+- Na 3 tygodnie przed zakończeniem 3-miesięcznego okresu próbnego (docelowa umowa): ${t.targetContractBeforeProbationEnd}
+- Koniec okresu próbnego (90 dni): ${t.plus90CalendarDays}
+- 3–4 miesiące po zakończeniu okresu próbnego (docelowy samochód / karta paliwowa): ${t.postProbation3To4Months}
 - Dni robocze 1. tygodnia:
-  Dzień 1: ${timeline.weekOneDates[0]}
-  Dzień 2: ${timeline.weekOneDates[1]}
-  Dzień 3: ${timeline.weekOneDates[2]}
-  Dzień 4: ${timeline.weekOneDates[3]}
-  Dzień 5: ${timeline.weekOneDates[4]}
+  Dzień 1: ${t.weekOneDates[0]}
+  Dzień 2: ${t.weekOneDates[1]}
+  Dzień 3: ${t.weekOneDates[2]}
+  Dzień 4: ${t.weekOneDates[3]}
+  Dzień 5: ${t.weekOneDates[4]}
 
-ZASADY MERYTORYCZNE (POLSKIE PRAWO PRACY I PRAKTYKA HR):
-1. Forma zatrudnienia "${brief.contractType}":
-   - Jeśli "Umowa o pracę": uwzględnij badania wstępne medycyny pracy przed dopuszczeniem do pracy (art. 229 KP), kwestionariusz osobowy i dokumenty urlopowe, umowę o pracę (art. 29 KP), szkolenie wstępne BHP (ogólne i stanowiskowe), oświadczenie PIT-2, nr rachunku bankowego, zgłoszenie ZUS ZUA w ciągu 7 dni (art. 36 ust. 4 ustawy o SUS), pisemną informację o warunkach zatrudnienia z art. 29 § 3 KP w ciągu 7 dni, założenie akt osobowych (części A i B), PPK, a przy trybie zdalnym/hybrydowym także zasady BHP pracy zdalnej i ryczałt/ekwiwalent za energię i internet.
-   - Jeśli "Umowa zlecenie": uwzględnij umowę zlecenie, oświadczenie zleceniobiorcy do celów ZUS (zbieg tytułów, status ucznia/studenta do 26 r.ż., dobrowolne chorobowe), zgłoszenie ZUS ZUA lub ZUS ZZA w ciągu 7 dni, ewidencję godzin zlecenia (minimalna stawka godzinowa), zasady rozliczania rachunków. NIE umieszczaj art. 29 § 3 KP ani urlopu wypoczynkowego z KP.
-   - Jeśli "Kontrakt B2B": uwzględnij weryfikację wpisu CEIDG/KRS oraz Białej Listy Podatników VAT, podpisanie umowy B2B (zakres usług, SLA, IP, NDA, zasady fakturowania), a jeśli zaznaczono RODO — umowę powierzenia przetwarzania danych osobowych (DPA, art. 28 RODO) zamiast pracowniczego upoważnienia. NIE umieszczaj ZUS ZUA/ZZA, PIT-2, PPK, badań wstępnych z KP ani podległości pracowniczej (unikaj znamion stosunku pracy).
-2. Dodatkowe warunki:
-   - Jeśli zaznaczono "Praca przy monitorze ekranowym >4h": przy UoP wpisz czynnik monitora >4h w skierowaniu na badania wstępne oraz informację o dofinansowaniu okularów/soczewek korekcyjnych (rozp. MRPiPS ws. BHP przy monitorach); w IT uwzględnij ergonomię stanowiska.
-   - Jeśli zaznaczono "Samochód służbowy": przy UoP/zleceniu wpisz skierowanie na badania lekarskie uwzględniające kierowanie pojazdem służbowym kat. B (badania okulistyczne/zmierzchowe), politykę flotową, protokół przekazania pojazdu, kartę paliwową i polisę OC/AC.
-   - Jeśli zaznaczono "Dostęp do danych osobowych (RODO)": uwzględnij upoważnienie RODO i zobowiązanie do poufności (dla UoP/zlecenia) albo umowę powierzenia DPA z art. 28 RODO (dla B2B) oraz szkolenie z bezpieczeństwa informacji.
-3. Tryb pracy "${brief.workMode}":
-   - Jeśli "100% Zdalny": w IT uwzględnij wysyłkę laptopa kurierem najpóźniej ${timeline.preboarding5WorkDaysBefore} z potwierdzeniem doręczenia, zdalny protokół odbioru, konfigurację VPN/MFA i instrukcję pierwszego logowania w mailu powitalnym.
-   - Jeśli "Hybrydowy" lub "Stacjonarny": uwzględnij przygotowanie biurka/monitora, karty dostępu, odbiór sprzętu w biurze i dokładny opis spotkania w biurze w mailu powitalnym.
-4. Dopasowanie do stanowiska "${brief.role}" w dziale "${brief.department}":
-   - W IT podaj realistyczne narzędzia i systemy właściwe dla tego konkretnego stanowiska.
-   - W Planie 1. tygodnia i celach 30-60-90 dni wpisz konkretne, branżowe zadania, spotkania i mierzalne efekty dla roli "${brief.role}" (nie ogólniki).
-5. Język i styl:
-   - Naturalna, profesjonalna polszczyzna, poprawna odmiana imion (${brief.firstName}, ${brief.managerName}).
-   - Bez korporacyjnego żargonu, bez sztucznych anglicyzmów tam, gdzie istnieją naturalne polskie określenia.
-   - W wiadomości powitalnej i briefie dla menedżera użyj wyraźnego podziału na akapity i punkty (znaki nowej linii \\n), gotowe od razu do skopiowania i wysłania.
-   - W hrStages zawsze zwróć dokładnie 4 etapy o dokładnych tytułach: "Przed 1. dniem", "1. dzień pracy", "Do 7 dni od startu", "Do 30 dni".
-   - W itStages zwróć dokładnie 2 etapy: "Przygotowanie przed startem", "1. dzień — przekazanie i konfiguracja".`;
+OBOWIĄZKOWA LISTA CZYNNOŚCI DO UWZGLĘDNIENIA (NA PODSTAWIE MATERIAŁU CHECKLISTY HR):
+
+A) ZAKŁADKA 1 — hrStages (dokładnie 3 etapy: "Przed zatrudnieniem", "Pierwszy dzień pracy", "Pozostałe (okres próbny i po wdrożeniu)"):
+Etap 1 "Przed zatrudnieniem":
+1. Podpisanie z kandydatem listu intencyjnego (dueDate: ${t.offerAcceptedFormatted})
+2. Przekazanie kandydatowi formularzy do wypełnienia (dueDate: ${t.offerPlus1Day}, deadlineRule: "1 dzień po akceptacji listu intencyjnego")
+3. Wydanie skierowania na badania lekarskie (dueDate: ${t.offerPlus1Day}, deadlineRule: "1 dzień po akceptacji listu intencyjnego" — dla UoP obowiązkowe z czynnikiem monitora >4h / kat. B jeśli zaznaczono; dla B2B zamień na "Weryfikacja wpisu CEIDG/KRS i Białej Listy VAT", bez badań z KP; dla zlecenia zaznacz brak ustawowego wymogu z KP chyba że jest auto służbowe)
+4. Wysłanie e-maila w ramach pre-onboarding (dueDate: ${t.offerPlus1Day}, deadlineRule: "1 dzień po akceptacji listu intencyjnego")
+5. Wysłanie welcome pack (dueDate: ${t.offerPlus1Day}, deadlineRule: "1 dzień po akceptacji listu intencyjnego")
+6. Stworzenie umowy (dopasowanej do "${brief.contractType}") (dueDate: ${t.offerPlus3To5Days}, deadlineRule: "maks 3–5 dni po akceptacji oferty")
+7. Wysłanie kandydatowi umowy do wglądu (dueDate: ${t.offerPlus3To5Days}, deadlineRule: "maks 3–5 dni po akceptacji oferty")
+8. Rejestracja w prywatnej opiece medycznej (dueDate: ${t.medicalCare20thPrevMonth}, deadlineRule: "maks do 20. dnia miesiąca poprzedzającego zatrudnienie" — dla B2B jako opcjonalny benefit / pakiet jeśli przewidziano w kontrakcie)
+9. Umówienie szkolenia BHP (dueDate: ${t.minus5Days}, deadlineRule: "maks na 5 dni przed rozpoczęciem pracy" — dla B2B jako wprowadzenie w zasady BHP i bezpieczeństwa na terenie firmy/zdalnie)
+10. Ustalenie planu Induction i przygotowanie Manuala (dueDate: ${t.minus5Days}, deadlineRule: "maks na 5 dni przed rozpoczęciem pracy")
+11. Przygotowanie komunikatu o nowym pracowniku i skonsultowanie go z pracownikiem (dueDate: ${t.minus3Days}, deadlineRule: "przygotowanie maks -5 dni, konsultacja maks -3 dni")
+12. Poinformowanie załogi o nowym pracowniku (dueDate: ${t.minus3WorkDays}, deadlineRule: "maks na 3 dni robocze przed rozpoczęciem pracy")
+
+Etap 2 "Pierwszy dzień pracy":
+1. Podpisanie umowy ("${brief.contractType}") (+ upoważnienie RODO dla UoP/zlecenia albo umowa powierzenia DPA art. 28 RODO dla B2B, jeśli zaznaczono dostęp RODO) (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy")
+2. Rejestracja pracownika w systemie kadrowym i ZUS (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy (ZUS maks do 7 dni: ${t.plus7CalendarDays})" — dla UoP: ZUS ZUA; dla Zlecenia: ZUS ZUA/ZZA + oświadczenie ZUS; dla B2B: rejestracja w bazie współpracowników i systemie rozliczeń faktur, bez ZUS)
+3. Zebranie dokumentów do teczki osobowej, założenie teczki osobowej (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy") — KONIECZNIE wypełnij pole subItems:
+   - dla UoP: ["Kwestionariusz osobowy", "Kopia dyplomu", "Kopia świadectw pracy", "Zaświadczenie lekarskie", "Umowa o pracę", "Oświadczenie art. 29 § 3 KP", "Oświadczenie rodzica (jeśli dotyczy)", "PIT-2 i dyspozycja rachunku bankowego"] (+ "Upoważnienie RODO" jeśli zaznaczono)
+   - dla Zlecenia: ["Kwestionariusz zleceniobiorcy", "Oświadczenie do celów ZUS (zbieg tytułów / status studenta)", "Umowa zlecenie", "Dyspozycja numeru rachunku bankowego", "Zasady ewidencji godzin"]
+   - dla B2B: ["Wypis CEIDG/KRS", "Podpisana umowa B2B z klauzulą IP i NDA", "Umowa powierzenia danych DPA (jeśli RODO)", "Potwierdzenie numeru rachunku z Białej Listy VAT"]
+4. Poinformowanie firmy payrollowej o nowym pracowniku (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy" — dla B2B: poinformowanie działu księgowości/AP o nowym dostawcy i obiegu faktur)
+5. Szkolenie BHP (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy")
+6. Szkolenie Induction (dueDate: ${t.plus30CalendarDays}, deadlineRule: "Pierwszy miesiąc")
+
+Etap 3 "Pozostałe (okres próbny i po wdrożeniu)":
+1. Podpisanie docelowej umowy o pracę (lub aneksu/przedłużenia współpracy dla zlecenia/B2B) (dueDate: ${t.targetContractBeforeProbationEnd}, deadlineRule: "na 3 tygodnie przed zakończeniem umowy na okres próbny / na czas określony")
+2. JEŚLI zaznaczono "Służbowa karta kredytowa": Zamówienie służbowej karty kredytowej (dueDate: ${t.plus30CalendarDays}, deadlineRule: "w ramach procedur po starcie")
+3. JEŚLI zaznaczono "Samochód służbowy": Podpisanie polityki samochodowej (dueDate: "${t.postProbation3To4Months}", deadlineRule: "w czasie odbioru samochodu docelowego")
+
+B) ZAKŁADKA 2 — itStages (dokładnie 3 etapy: "Przed zatrudnieniem", "Pierwszy dzień pracy", "Pozostałe (w ramach procedur)"):
+Etap 1 "Przed zatrudnieniem":
+1. Zamówienie komputera (dueDate: ${t.minus1Month}, deadlineRule: "na miesiąc przed rozpoczęciem pracy")
+2. Zamówienie numeru telefonu i aparatu komórkowego (dueDate: ${t.minus1Month}, deadlineRule: "na miesiąc przed rozpoczęciem pracy")
+3. JEŚLI zaznaczono "Samochód służbowy": Zamówienie samochodu tymczasowego (dueDate: ${t.minus1Month}, deadlineRule: "na miesiąc przed rozpoczęciem pracy")
+4. JEŚLI zaznaczono "Samochód służbowy": Zamówienie karty paliwowej (dueDate: ${t.minus2Weeks}, deadlineRule: "na 2 tygodnie przed rozpoczęciem pracy")
+5. Zamówienie konta mailowego i dostępu do sieci (dueDate: ${t.minus5Days}, deadlineRule: "maks na 5 dni przed rozpoczęciem pracy")
+6. Przydzielenie numeru wewnętrznego (dueDate: ${t.minus5Days}, deadlineRule: "maks na 5 dni przed rozpoczęciem pracy")
+7. Zamówienie wizytówek i karty wejściowej (dueDate: ${t.minus5Days}, deadlineRule: "maks na 5 dni przed rozpoczęciem pracy" — przy trybie "100% Zdalny" zaznacz wirtualną wizytówkę / kartę dostępu tylko na wizyty w biurze)
+8. Przygotowanie miejsca pracy dla nowego pracownika (dueDate: ${t.minus3WorkDays}, deadlineRule: "maks na 3 dni robocze przed rozpoczęciem pracy") — KONIECZNIE wypełnij subItems:
+   - dla trybu Stacjonarny/Hybrydowy: ["Biurko", "Kontener zamykany na klucz", "Krzesło", "Telefon", "Miejsce parkingowe"]
+   - dla trybu 100% Zdalny: ["Zestaw wysyłkowy do pracy zdalnej (kurier z wyprzedzeniem)", "Instrukcja bezpiecznej konfiguracji domowego stanowiska i VPN", "Ergonomia stanowiska zdalnego / monitor >4h (jeśli dotyczy)", "Rezerwacja biurka hot-desk na okazjonalne wizyty w biurze"]
+9. Przygotowanie narzędzi pracy (dueDate: ${t.minus3WorkDays}, deadlineRule: "min na 3 dni robocze przed rozpoczęciem pracy") — KONIECZNIE wypełnij subItems na podstawie listy z checklisty (dostosuj do auta służbowego i trybu pracy):
+   1. telefon komórkowy z kartą SIM, 2. ładowarka do telefonu komórkowego, 3. samochodowa ładowarka do telefonu komórkowego (jeśli auto), 4. karta paliwowa (jeśli auto), 5. karta parkingowa (jeśli biuro/auto), 6. karty taksówkowe (jeśli dotyczy), 7. karta wejściowa (jeśli biuro), 8. laptop z zasilaczem, 9. klucz do pokoju (jeśli biuro), 10. wizytówki. (Przy trybie 100% Zdalny dodaj informację o wysyłce kurierskiej z potwierdzeniem odbioru).
+
+Etap 2 "Pierwszy dzień pracy":
+1. Odbiór narzędzi pracy (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy")
+2. JEŚLI zaznaczono "Samochód służbowy": Odbiór samochodu tymczasowego (dueDate: ${t.startDateFormatted}, deadlineRule: "dzień pierwszy")
+
+Etap 3 "Pozostałe (w ramach procedur)":
+1. Przydzielenie dostępów (w ramach procedur — wymień konkretne systemy dla stanowiska "${brief.role}" w dziale "${brief.department}") (dueDate: ${t.plus7CalendarDays}, deadlineRule: "w ramach procedur")
+2. JEŚLI zaznaczono "Samochód służbowy": Zamówienie docelowego samochodu (dueDate: ${t.targetContractBeforeProbationEnd}, deadlineRule: "po podpisaniu docelowej umowy o pracę")
+3. JEŚLI zaznaczono "Samochód służbowy": Zamówienie karty paliwowej do docelowego samochodu (dueDate: "${t.postProbation3To4Months}", deadlineRule: "w 3–4 miesiące po zakończeniu okresu próbnego")
+4. JEŚLI zaznaczono "Samochód służbowy": Odbiór docelowego samochodu (dueDate: "${t.postProbation3To4Months}", deadlineRule: "w 3–4 miesiące po zakończeniu okresu próbnego")
+
+C) ZAKŁADKA 3 — Plan 1. tygodnia (weekOnePlan) i cele 30-60-90 dni (goals306090):
+- Dopasuj merytorycznie do stanowiska "${brief.role}" w dziale "${brief.department}", uwzględniając Manual, program Induction w pierwszym miesiącu i ocenę przed podpisaniem docelowej umowy (${t.targetContractBeforeProbationEnd}).
+
+D) ZAKŁADKA 4 — Gotowe wiadomości (messages):
+- welcomeEmail: E-mail w ramach pre-onboardingu dla ${brief.firstName} (do wysłania ${t.offerPlus1Day} — 1 dzień po akceptacji listu intencyjnego) o formularzach, skierowaniu na badania (lub formalnościach B2B/zlecenia), wysłaniu umowy do wglądu, welcome packu i 1. dniu (${t.startDateFormatted}).
+- teamAnnouncement: Komunikat o nowym pracowniku (${brief.firstName}) do konsultacji z nią/nim do ${t.minus3Days} i wysłania do załogi maks do ${t.minus3WorkDays}.
+- managerBrief: Brief organizacyjny dla ${brief.managerName} i Buddy'ego (do wysłania ${t.minus5Days}) dotyczący planu Induction, Manuala, szkolenia BHP, przygotowania miejsca i narzędzi pracy.
+
+STYL: Naturalna, profesjonalna polszczyzna z poprawną odmianą imion (${brief.firstName}, ${brief.managerName}), bez korporacyjnego żargonu, z czytelnymi akapitami (\\n) w wiadomościach.`;
 }
 
 async function generateWithModel(
@@ -233,7 +290,7 @@ async function generateWithModel(
     contents: prompt,
     config: {
       systemInstruction:
-        'Jesteś doświadczonym starszym specjalistą ds. kadr, płac i onboardingu w Polsce. Tworzysz precyzyjne, zgodne z polskim prawem (Kodeks pracy, ustawa o SUS, RODO, przepisy podatkowe i BHP) pakiety wdrożeniowe w czystym, naturalnym języku polskim. Zawsze zwracasz poprawny JSON zgodny ze schematem.',
+        'Jesteś doświadczonym starszym specjalistą ds. kadr, płac i onboardingu w Polsce. Tworzysz precyzyjne pakiety wdrożeniowe oparte na 3-etapowej checkliście HR (Przed zatrudnieniem, Pierwszy dzień pracy, Pozostałe), w pełni zgodne z polskim prawem pracy, ZUS, RODO i BHP, pisane naturalnym językiem polskim. Zawsze zwracasz poprawny JSON zgodny ze schematem.',
       responseMimeType: 'application/json',
       responseSchema: onboardingResponseSchema,
     },
@@ -267,6 +324,10 @@ function validateBrief(body: unknown): OnboardingBrief | null {
   const contractType = b.contractType;
   const workMode = b.workMode;
   const startDate = typeof b.startDate === 'string' ? b.startDate.trim() : '';
+  const offerAcceptedDate =
+    typeof b.offerAcceptedDate === 'string' && b.offerAcceptedDate.trim().length > 0
+      ? b.offerAcceptedDate.trim()
+      : getTodayIso();
   const cond = (b.conditions && typeof b.conditions === 'object' ? b.conditions : {}) as Record<
     string,
     unknown
@@ -295,11 +356,13 @@ function validateBrief(body: unknown): OnboardingBrief | null {
     managerName: managerName.slice(0, 60),
     contractType,
     workMode,
+    offerAcceptedDate,
     startDate,
     conditions: {
       monitorOver4h: Boolean(cond.monitorOver4h),
       companyCar: Boolean(cond.companyCar),
       gdprAccess: Boolean(cond.gdprAccess),
+      companyCreditCard: Boolean(cond.companyCreditCard),
     },
   };
 }

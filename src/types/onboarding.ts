@@ -6,6 +6,7 @@ export interface AdditionalConditions {
   monitorOver4h: boolean;
   companyCar: boolean;
   gdprAccess: boolean;
+  companyCreditCard: boolean;
 }
 
 export interface OnboardingBrief {
@@ -15,14 +16,15 @@ export interface OnboardingBrief {
   managerName: string;
   contractType: ContractType;
   workMode: WorkMode;
-  startDate: string; // YYYY-MM-DD
+  offerAcceptedDate: string; // YYYY-MM-DD (akceptacja listu intencyjnego / oferty)
+  startDate: string; // YYYY-MM-DD (pierwszy dzień pracy)
   conditions: AdditionalConditions;
 }
 
 export interface PresetBrief {
   id: string;
   label: string;
-  brief: Omit<OnboardingBrief, 'startDate'>;
+  brief: Omit<OnboardingBrief, 'startDate' | 'offerAcceptedDate'>;
 }
 
 export interface ChecklistTask {
@@ -31,7 +33,9 @@ export interface ChecklistTask {
   description: string;
   owner: string;
   dueDate: string;
+  deadlineRule?: string;
   legalRef?: string;
+  subItems?: string[];
 }
 
 export interface ChecklistStage {
@@ -79,6 +83,7 @@ export interface OnboardingPackage {
   goals306090: GoalPhase[];
   messages: {
     welcomeEmail: MessageTemplate;
+    teamAnnouncement?: MessageTemplate;
     managerBrief: MessageTemplate;
   };
   generatedAt: string;

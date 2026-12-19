@@ -56,7 +56,12 @@ export function toIsoDate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-export function getDefaultStartDateIso(daysAhead = 14): string {
+export function getTodayIso(): string {
+  const now = new Date();
+  return toIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0));
+}
+
+export function getDefaultStartDateIso(daysAhead = 30): string {
   const now = new Date();
   const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead, 12, 0, 0);
   return toIsoDate(target);
@@ -64,6 +69,18 @@ export function getDefaultStartDateIso(daysAhead = 14): string {
 
 export function addCalendarDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12, 0, 0);
+}
+
+export function addCalendarMonths(date: Date, months: number): Date {
+  const targetYear = date.getFullYear();
+  const targetMonth = date.getMonth() + months;
+  const maxDayInMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const clampedDay = Math.min(date.getDate(), maxDayInMonth);
+  return new Date(targetYear, targetMonth, clampedDay, 12, 0, 0);
+}
+
+export function get20thOfPreviousMonth(startDate: Date): Date {
+  return new Date(startDate.getFullYear(), startDate.getMonth() - 1, 20, 12, 0, 0);
 }
 
 function getEasterSunday(year: number): Date {
@@ -179,38 +196,65 @@ export function formatDayLabelPl(date: Date): string {
 }
 
 export interface OnboardingTimeline {
+  offerAcceptedFormatted: string;
+  offerPlus1Day: string;
+  offerPlus3To5Days: string;
   startDateIso: string;
   startDateFormatted: string;
   startDateFull: string;
   isStartWeekend: boolean;
-  preboarding10WorkDaysBefore: string;
-  preboarding5WorkDaysBefore: string;
-  preboarding3WorkDaysBefore: string;
+  minus1Month: string;
+  medicalCare20thPrevMonth: string;
+  minus2Weeks: string;
+  minus5Days: string;
+  minus3Days: string;
+  minus3WorkDays: string;
   preboarding1WorkDayBefore: string;
   plus7CalendarDays: string;
   plus30CalendarDays: string;
   plus60CalendarDays: string;
+  targetContractBeforeProbationEnd: string;
   plus90CalendarDays: string;
+  postProbation3To4Months: string;
   weekOneDates: string[];
 }
 
-export function calculateOnboardingTimeline(startDateIso: string): OnboardingTimeline {
+export function calculateOnboardingTimeline(
+  startDateIso: string,
+  offerAcceptedDateIso?: string,
+): OnboardingTimeline {
   const start = parseIsoDate(startDateIso);
+  const offer = offerAcceptedDateIso
+    ? parseIsoDate(offerAcceptedDateIso)
+    : addCalendarMonths(start, -1);
   const weekDays = getNextWorkingDays(start, 5);
 
+  const probationEnd = addCalendarMonths(start, 3);
+  const targetContractDeadline = addCalendarDays(probationEnd, -21);
+  const postProbation3M = addCalendarMonths(probationEnd, 3);
+  const postProbation4M = addCalendarMonths(probationEnd, 4);
+
   return {
+    offerAcceptedFormatted: formatDateShortPl(offer),
+    offerPlus1Day: formatDateShortPl(addWorkingDays(offer, 1)),
+    offerPlus3To5Days: formatDateShortPl(addWorkingDays(offer, 5)),
     startDateIso: toIsoDate(start),
     startDateFormatted: formatDateShortPl(start),
     startDateFull: formatDateFullPl(start),
     isStartWeekend: isWeekend(start),
-    preboarding10WorkDaysBefore: formatDateShortPl(addWorkingDays(start, -10)),
-    preboarding5WorkDaysBefore: formatDateShortPl(addWorkingDays(start, -5)),
-    preboarding3WorkDaysBefore: formatDateShortPl(addWorkingDays(start, -3)),
+    minus1Month: formatDateShortPl(addCalendarMonths(start, -1)),
+    medicalCare20thPrevMonth: formatDateShortPl(get20thOfPreviousMonth(start)),
+    minus2Weeks: formatDateShortPl(addCalendarDays(start, -14)),
+    minus5Days: formatDateShortPl(addCalendarDays(start, -5)),
+    minus3Days: formatDateShortPl(addCalendarDays(start, -3)),
+    minus3WorkDays: formatDateShortPl(addWorkingDays(start, -3)),
     preboarding1WorkDayBefore: formatDateShortPl(addWorkingDays(start, -1)),
     plus7CalendarDays: formatDateShortPl(addCalendarDays(start, 7)),
     plus30CalendarDays: formatDateShortPl(addCalendarDays(start, 30)),
     plus60CalendarDays: formatDateShortPl(addCalendarDays(start, 60)),
-    plus90CalendarDays: formatDateShortPl(addCalendarDays(start, 90)),
+    targetContractBeforeProbationEnd: formatDateShortPl(targetContractDeadline),
+    plus90CalendarDays: formatDateShortPl(probationEnd),
+    postProbation3To4Months: `${formatDateShortPl(postProbation3M)} – ${formatDateShortPl(postProbation4M)}`,
     weekOneDates: weekDays.map(formatDayLabelPl),
   };
 }
