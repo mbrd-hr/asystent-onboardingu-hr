@@ -5,16 +5,8 @@ import { ChecklistView } from './components/ChecklistView';
 import { MessagesView } from './components/MessagesView';
 import { PlanView } from './components/PlanView';
 import { PrintPackage } from './components/PrintPackage';
-import {
-  PRESET_BRIEFS,
-  createDefaultAnnaPackage,
-  createInitialBrief,
-} from './data/presets';
-import {
-  calculateOnboardingTimeline,
-  getDefaultStartDateIso,
-  getTodayIso,
-} from './lib/dates';
+import { createInitialBrief } from './data/presets';
+import { calculateOnboardingTimeline } from './lib/dates';
 import type { OnboardingBrief, OnboardingPackage } from './types/onboarding';
 
 type ActiveTab = 'hr' | 'it' | 'plan' | 'messages';
@@ -36,23 +28,6 @@ function areBriefsEqual(a: OnboardingBrief, b: OnboardingBrief): boolean {
   );
 }
 
-function findMatchingPresetId(brief: OnboardingBrief): string | null {
-  const match = PRESET_BRIEFS.find(
-    (p) =>
-      p.brief.firstName === brief.firstName &&
-      p.brief.role === brief.role &&
-      p.brief.department === brief.department &&
-      p.brief.managerName === brief.managerName &&
-      p.brief.contractType === brief.contractType &&
-      p.brief.workMode === brief.workMode &&
-      p.brief.conditions.monitorOver4h === brief.conditions.monitorOver4h &&
-      p.brief.conditions.companyCar === brief.conditions.companyCar &&
-      p.brief.conditions.gdprAccess === brief.conditions.gdprAccess &&
-      p.brief.conditions.companyCreditCard === brief.conditions.companyCreditCard,
-  );
-  return match ? match.id : null;
-}
-
 export default function App() {
   const [brief, setBrief] = useState<OnboardingBrief>(() => createInitialBrief());
   const [pkg, setPkg] = useState<OnboardingPackage | null>(null);
@@ -61,7 +36,6 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const activePresetId = useMemo(() => findMatchingPresetId(brief), [brief]);
   const isDirty = useMemo(() => (pkg ? !areBriefsEqual(brief, pkg.brief) : false), [brief, pkg]);
 
   const progress = useMemo(() => {
@@ -115,27 +89,6 @@ export default function App() {
     if (pkg.brief.conditions.companyCreditCard) list.push('Służbowa karta kredytowa');
     return list;
   }, [pkg]);
-
-  const handleSelectPreset = (presetId: string) => {
-    const preset = PRESET_BRIEFS.find((p) => p.id === presetId);
-    if (!preset) return;
-    setErrorMessage(null);
-    setBrief((prev) => ({
-      ...preset.brief,
-      offerAcceptedDate: prev.offerAcceptedDate || getTodayIso(),
-      startDate: prev.startDate || getDefaultStartDateIso(30),
-    }));
-  };
-
-  const handleLoadExample = () => {
-    const offerDate = getTodayIso();
-    const startDate = getDefaultStartDateIso(30);
-    const example = createDefaultAnnaPackage(startDate, offerDate);
-    setBrief(example.brief);
-    setPkg(example);
-    setCompletedIds({});
-    setErrorMessage(null);
-  };
 
   const handleClearForm = () => {
     setBrief(createInitialBrief());
@@ -238,8 +191,6 @@ export default function App() {
               onSubmit={handleGenerate}
               isGenerating={isGenerating}
               isDirty={isDirty}
-              activePresetId={activePresetId}
-              onSelectPreset={handleSelectPreset}
               onClear={handleClearForm}
             />
           </div>
@@ -307,7 +258,7 @@ export default function App() {
                   </h1>
                   <p className="mt-2 text-sm text-[#525B6B] leading-relaxed">
                     Wpisz dane stanowiska oraz datę akceptacji listu intencyjnego i rozpoczęcia pracy po lewej stronie, a następnie kliknij{' '}
-                    <span className="font-medium text-[#111318]">„Generuj pakiet onboardingowy”</span>. Możesz też wybrać jeden z gotowych szablonów briefu.
+                    <span className="font-medium text-[#111318]">„Generuj pakiet onboardingowy”</span>.
                   </p>
 
                   <div className="mt-7 pt-6 border-t border-[#E2E6EC] grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
@@ -346,16 +297,6 @@ export default function App() {
                         E-mail pre-onboardingowy, komunikat o nowym pracowniku dla załogi oraz brief dla menedżera i Buddy’ego z opcją kopiowania i eksportu PDF.
                       </p>
                     </div>
-                  </div>
-
-                  <div className="mt-7 pt-5 border-t border-[#ECEFF4]">
-                    <button
-                      type="button"
-                      onClick={handleLoadExample}
-                      className="text-xs font-medium text-[#1E3A8A] hover:underline focus-visible:outline-2 focus-visible:outline-[#1E3A8A] rounded"
-                    >
-                      Podgląd przykładowego pakietu (Anna — Specjalista ds. Kadr i Płac)
-                    </button>
                   </div>
                 </div>
               </div>

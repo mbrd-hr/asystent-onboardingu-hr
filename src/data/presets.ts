@@ -64,8 +64,8 @@ export function createInitialBrief(): OnboardingBrief {
     role: '',
     department: '',
     managerName: '',
-    contractType: 'Umowa o pracę',
-    workMode: 'Hybrydowy',
+    contractType: '',
+    workMode: '',
     offerAcceptedDate: '',
     startDate: '',
     conditions: {

@@ -14,8 +14,8 @@ export interface OnboardingBrief {
   role: string;
   department: string;
   managerName: string;
-  contractType: ContractType;
-  workMode: WorkMode;
+  contractType: ContractType | '';
+  workMode: WorkMode | '';
   offerAcceptedDate: string; // YYYY-MM-DD (akceptacja listu intencyjnego / oferty)
   startDate: string; // YYYY-MM-DD (pierwszy dzień pracy)
   conditions: AdditionalConditions;
